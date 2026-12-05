@@ -136,6 +136,7 @@ const ANILIST_MEDIA_DETAIL_FIELDS = `
     edges {
       role
       node {
+        id
         name { full }
         image { large }
       }
@@ -358,6 +359,7 @@ window.normalizeAniListAnime = function(item) {
       ? item.characters.edges
         .filter(edge => edge && edge.node && edge.node.name && edge.node.name.full)
         .map(edge => ({
+          id: edge.node.id || null,
           name: edge.node.name.full,
           image: edge.node.image && edge.node.image.large || null,
           role: edge.role || "SUPPORTING"
@@ -368,6 +370,35 @@ window.normalizeAniListAnime = function(item) {
       : null
   };
 };
+
+const SEQUEL_TITLE_PATTERN =
+  /\b(?:season\s*(?:[2-9]|\d{2,})|(?:2nd|3rd|[4-9]th)\s+season|part\s*(?:[2-9]|\d{2,})|final\s+season)\b/i;
+
+window.isAnimeFranchiseSequel = function(anime) {
+  if (!anime || typeof anime !== "object") return false;
+  const titles = [anime.title, anime.titleEn, anime.titleRomaji].filter(Boolean);
+  if (titles.some(title => SEQUEL_TITLE_PATTERN.test(String(title)))) return true;
+  return Array.isArray(anime.relations) && anime.relations.some(relation =>
+    relation && relation.relationType === "PREQUEL" && relation.format === "TV"
+  );
+};
+
+window.cleanAnimeDisplayTitle = function(value) {
+  const cleaned = String(value || "")
+    .replace(/^(?:season\s*1|1st\s+season)\s*[:–—-]\s*/i, "")
+    .replace(/\s*(?:[-:–—]\s*)?(?:\(?season\s*1\)?|\(?1st\s+season\)?|\(?part\s*1\)?)\s*$/i, "")
+    .replace(/[\s:–—-]+$/g, "")
+    .trim();
+  return /^re:zero\s*[-–—]\s*starting life in another world-?$/i.test(cleaned)
+    ? "Re:ZERO"
+    : cleaned;
+};
+
+function filterBaseAnime(items) {
+  return (Array.isArray(items) ? items : []).filter(anime =>
+    anime && !window.isAnimeFranchiseSequel(anime)
+  );
+}
 
 async function fetchAniListMediaById(id, idField) {
   const variableName = idField === "idMal" ? "malId" : "anilistId";
@@ -504,7 +535,7 @@ window.getFranchiseSeasons = function(anime) {
       unique.push(item);
     });
 
-    const seasons = unique
+    const orderedSeasons = unique
       .map((item, index) => ({ anime: item, order: index }))
       .sort((left, right) => {
         const leftYear = left.anime.year == null ? NaN : Number(left.anime.year);
@@ -513,10 +544,23 @@ window.getFranchiseSeasons = function(anime) {
           return leftYear - rightYear;
         }
         return left.order - right.order;
-      })
-      .map((entry, index) => Object.assign({}, entry.anime, {
-        seasonNumber: index + 1
-      }));
+      });
+    let seasonNumber = 0;
+    let previousPartGroup = "";
+    const seasons = orderedSeasons.map(entry => {
+      const title = String(entry.anime.title || "");
+      const partMatch = title.match(/\s*(?:[-:–—]\s*)?\(?part\s*([1-9]\d*)\)?\s*$/i);
+      const partGroup = title.replace(/\s*(?:[-:–—]\s*)?\(?part\s*[1-9]\d*\)?\s*$/i, "")
+        .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if (partGroup !== previousPartGroup) {
+        seasonNumber += 1;
+        previousPartGroup = partGroup;
+      }
+      return Object.assign({}, entry.anime, {
+        seasonNumber: seasonNumber,
+        partNumber: partMatch ? Number(partMatch[1]) : null
+      });
+    });
 
     seasons.forEach(season => {
       const seasonKey = getFranchiseAnimeKey(season);
@@ -763,7 +807,7 @@ window.getSeasonNow = async function() {
       seasonYear: seasonYear,
       sort: ["POPULARITY_DESC"]
     });
-    const items = page.media.map(window.normalizeAniListAnime).filter(Boolean);
+    const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
     if (items.length) return items;
     throw new Error("AniList returned no seasonal anime");
   } catch (aniListError) {
@@ -771,10 +815,12 @@ window.getSeasonNow = async function() {
     try {
       const data = await _fetchJikan("/seasons/now?limit=20", "jikan_season_now");
       if (!data.data || !data.data.length) throw new Error("Jikan returned no seasonal anime");
-      return data.data.map(window.normalizeJikanAnime).filter(Boolean);
+      const items = filterBaseAnime(data.data.map(window.normalizeJikanAnime));
+      if (!items.length) throw new Error("Jikan returned no base seasonal anime");
+      return items;
     } catch (jikanError) {
       console.warn("[Jikan] season request failed; using local data:", jikanError.message);
-      return window.FALLBACK_ANIME.slice(0, 12);
+      return filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12);
     }
   }
 };
@@ -792,7 +838,7 @@ window.getTopAnime = async function() {
       seasonYear: null,
       sort: ["POPULARITY_DESC"]
     });
-    const items = page.media.map(window.normalizeAniListAnime).filter(Boolean);
+    const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
     if (items.length) return items;
     throw new Error("AniList returned no popular anime");
   } catch (aniListError) {
@@ -800,10 +846,12 @@ window.getTopAnime = async function() {
     try {
       const data = await _fetchJikan("/top/anime?limit=20&filter=bypopularity", "jikan_top_anime");
       if (!data.data || !data.data.length) throw new Error("Jikan returned no popular anime");
-      return data.data.map(window.normalizeJikanAnime).filter(Boolean);
+      const items = filterBaseAnime(data.data.map(window.normalizeJikanAnime));
+      if (!items.length) throw new Error("Jikan returned no base popular anime");
+      return items;
     } catch (jikanError) {
       console.warn("[Jikan] popular request failed; using local data:", jikanError.message);
-      return window.FALLBACK_ANIME.slice(0, 12);
+      return filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12);
     }
   }
 };
@@ -820,12 +868,12 @@ window.getClassicsAnime = async function() {
       seasonYear: null,
       sort: ["SCORE_DESC"]
     });
-    const items = page.media.map(window.normalizeAniListAnime).filter(Boolean);
+    const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
     if (items.length) return items;
     throw new Error("AniList returned no top-rated anime");
   } catch (aniListError) {
     console.warn("[AniList] classics request failed; using local data:", aniListError.message);
-    return window.FALLBACK_ANIME.slice()
+    return filterBaseAnime(window.FALLBACK_ANIME).slice()
       .sort((left, right) => (right.score || 0) - (left.score || 0))
       .slice(0, 20);
   }
@@ -835,7 +883,7 @@ window.searchFallbackAnime = function(query = "", genreId = null, status = null)
   const lowerQuery = normalizeRussianQuery(query);
   const englishQuery = window.JIKAN_RU_QUERIES[lowerQuery];
   const genreName = window.JIKAN_GENRE_NAMES_BY_ID[genreId];
-  return window.FALLBACK_ANIME.filter(anime => {
+  return filterBaseAnime(window.FALLBACK_ANIME).filter(anime => {
     const titles = [anime.title, anime.titleEn, anime.titleRomaji]
       .filter(Boolean)
       .map(normalizeRussianQuery);
@@ -1076,7 +1124,7 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
 
   if (/\p{Script=Cyrillic}/u.test(normalizedQuery)) {
     try {
-      const items = await fetchShikimoriSearch(normalizedQuery, requestedPage);
+      const items = filterBaseAnime(await fetchShikimoriSearch(normalizedQuery, requestedPage));
       if (items.length) {
         return { items: items, hasNextPage: items.length === 16 };
       }
@@ -1096,7 +1144,7 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
       seasonYear: null,
       sort: [searchQuery ? "SEARCH_MATCH" : "POPULARITY_DESC"]
     });
-    const items = pageData.media.map(window.normalizeAniListAnime).filter(Boolean);
+    const items = filterBaseAnime(pageData.media.map(window.normalizeAniListAnime));
     return {
       items: items.length || requestedPage > 1 ? items : fallbackMatches(),
       hasNextPage: items.length
@@ -1115,9 +1163,9 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
       const endpoint = `/anime?${params.join("&")}`;
       const cacheKey = `jikan_search_${searchQuery}_${genreId || ""}_${status || ""}_${requestedPage}`;
       const data = await _fetchJikan(endpoint, cacheKey);
-      const items = Array.isArray(data.data)
-        ? data.data.map(window.normalizeJikanAnime).filter(Boolean)
-        : [];
+      const items = filterBaseAnime(Array.isArray(data.data)
+        ? data.data.map(window.normalizeJikanAnime)
+        : []);
       return {
         items: items.length || requestedPage > 1 ? items : fallbackMatches(),
         hasNextPage: items.length ? Boolean(data.pagination && data.pagination.has_next_page) : false

@@ -49,7 +49,10 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  background: rgba(23, 26, 33, 0.74);
+  background:
+    radial-gradient(ellipse at 12% 0, rgba(62, 207, 142, 0.14), transparent 38%),
+    radial-gradient(ellipse at 88% 0, rgba(144, 98, 229, 0.14), transparent 42%),
+    rgba(23, 26, 33, 0.78);
   border-bottom: 1px solid #262b36;
   backdrop-filter: blur(12px);
 }
@@ -75,9 +78,9 @@ body {
 }
 
 .rank-badge {
-  background: #262b36;
-  color: #3ecf8e;
-  border: 1px solid #262b36;
+  background: linear-gradient(120deg, rgba(62, 207, 142, 0.16), rgba(151, 103, 226, 0.18));
+  color: #9ff0cb;
+  border: 1px solid rgba(112, 199, 183, 0.3);
   padding: 6px 12px;
   border-radius: 999px;
   font-size: 0.85rem;
@@ -1246,6 +1249,76 @@ body {
   color: #3ecf8e;
 }
 
+.met-characters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.met-character-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 10px;
+  border: 1px solid #262b36;
+  border-radius: 10px;
+  background: linear-gradient(130deg, rgba(23, 26, 33, 0.98), rgba(31, 31, 48, 0.9));
+}
+
+.met-character-avatar {
+  display: block;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(120, 213, 192, 0.3);
+  border-radius: 50%;
+  background: #262b36;
+  object-fit: cover;
+}
+
+.character-avatar-placeholder {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(62, 207, 142, 0.26), rgba(144, 98, 229, 0.36));
+  color: #e2fff2;
+  font-size: 1.15rem;
+  font-weight: 750;
+}
+
+.met-character-copy {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.met-character-name,
+.met-character-anime {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.met-character-name {
+  color: #f1f5f9;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.met-character-anime {
+  margin-top: 3px;
+  color: #9aa4b2;
+  font-size: 0.74rem;
+}
+
+.met-characters-empty {
+  margin-top: 12px;
+  color: #9aa4b2;
+  font-size: 0.86rem;
+}
+
 .profile-backup-panel {
   display: flex;
   align-items: center;
@@ -1328,6 +1401,57 @@ body {
   color: #9aa4b2;
 }
 
+.character-met-toast {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border-color: rgba(92, 207, 171, 0.4);
+  border-left: 3px solid #3ecf8e;
+  background: linear-gradient(125deg, rgba(23, 26, 33, 0.97), rgba(35, 31, 51, 0.97));
+  backdrop-filter: blur(14px);
+}
+
+.character-met-avatar {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(107, 226, 189, 0.52);
+  border-radius: 50%;
+  background: #262b36;
+  object-fit: cover;
+  box-shadow: 0 0 14px rgba(62, 207, 142, 0.16);
+}
+
+.character-met-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.character-met-copy strong {
+  color: #78e7b5;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+
+.character-met-copy span {
+  overflow: hidden;
+  color: #f1f5f9;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.character-met-copy small {
+  overflow: hidden;
+  color: #9aa4b2;
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @keyframes toastEnter {
   from { opacity: 0; transform: translateX(12px); }
   to { opacity: 1; transform: translateX(0); }
@@ -1392,9 +1516,12 @@ body {
 }
 
 .card:hover {
-  transform: translateY(-3px);
-  border-color: #3ecf8e;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 0 18px rgba(62, 207, 142, 0.12);
+  transform: translateY(-5px);
+  border-color: rgba(113, 226, 185, 0.78);
+  box-shadow:
+    0 16px 34px rgba(0, 0, 0, 0.34),
+    0 0 20px rgba(62, 207, 142, 0.15),
+    0 0 32px rgba(151, 103, 226, 0.1);
 }
 
 .card:active {
@@ -1469,6 +1596,16 @@ body {
   content: "";
 }
 
+.card-poster.poster-loading::before {
+  background: linear-gradient(105deg, #171a21 20%, #303746 45%, #171a21 70%);
+  background-size: 220% 100%;
+  animation: shimmer 1.35s linear infinite;
+}
+
+.card-poster.poster-loading .poster-image {
+  opacity: 0.28;
+}
+
 .card-poster::after {
   position: absolute;
   z-index: 1;
@@ -1535,14 +1672,15 @@ body {
   top: 9px;
   right: 9px;
   padding: 5px 8px;
-  border: 1px solid rgba(240, 198, 95, 0.34);
+  border: 1px solid rgba(142, 226, 205, 0.48);
   border-radius: 999px;
-  background: rgba(15, 17, 21, 0.82);
-  color: #f4d47b;
+  background: linear-gradient(115deg, rgba(23, 118, 90, 0.94), rgba(88, 57, 140, 0.94) 58%, rgba(35, 112, 132, 0.94));
+  color: #f1fff9;
   font-size: 0.72rem;
   font-weight: 750;
   line-height: 1.2;
   backdrop-filter: blur(8px);
+  box-shadow: 0 3px 14px rgba(39, 170, 137, 0.16);
 }
 
 .poster-copy {
@@ -1763,6 +1901,28 @@ body {
   .scroll-top {
     right: 16px;
     bottom: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .achievement-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .met-characters-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toast-region.toast-region-centered {
+    right: auto;
+    bottom: 18px;
+    left: 50%;
+    width: min(380px, calc(100vw - 24px));
+    transform: translateX(-50%);
+  }
+
+  .character-met-toast.toast-leaving {
+    transform: translateY(12px);
   }
 }
 
@@ -2004,6 +2164,18 @@ body.watch-open {
   background: #171a21;
 }
 
+.watch-hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 42%, rgba(62, 207, 142, 0.22), transparent 28%),
+    radial-gradient(ellipse at 39% 55%, rgba(144, 98, 229, 0.18), transparent 30%),
+    radial-gradient(ellipse at 64% 20%, rgba(47, 185, 204, 0.12), transparent 34%);
+  content: "";
+  pointer-events: none;
+}
+
 .watch-hero::after {
   position: absolute;
   z-index: -1;
@@ -2043,7 +2215,10 @@ body.watch-open {
   border-radius: 10px;
   background: #171a21;
   object-fit: cover;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.4);
+  box-shadow:
+    0 16px 42px rgba(0, 0, 0, 0.4),
+    0 0 28px rgba(62, 207, 142, 0.17),
+    0 0 40px rgba(144, 98, 229, 0.13);
 }
 
 .watch-details {
@@ -2080,13 +2255,15 @@ body.watch-open {
 }
 
 .watch-meta-rating {
-  border-color: rgba(240, 198, 95, 0.36);
-  color: #f4d47b;
+  border-color: rgba(145, 225, 203, 0.4);
+  background: linear-gradient(120deg, rgba(42, 114, 94, 0.46), rgba(103, 70, 145, 0.4));
+  color: #dcfff2;
 }
 
 .watch-meta-status,
 .watch-meta-studio {
   border-color: rgba(62, 207, 142, 0.34);
+  background: linear-gradient(120deg, rgba(62, 207, 142, 0.13), rgba(68, 174, 193, 0.1));
   color: #69dda7;
 }
 
@@ -2162,20 +2339,27 @@ body.watch-open {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 
 .watch-season-button {
+  flex: 0 1 auto;
   max-width: 100%;
-  min-height: 38px;
-  padding: 7px 12px;
+  min-height: 36px;
+  padding: 6px 10px;
   cursor: pointer;
   font-size: 0.78rem;
   text-align: center;
 }
 
 .watch-season-button.active {
-  background: rgba(62, 207, 142, 0.12);
+  border-color: transparent;
+  background:
+    linear-gradient(#171a21, #171a21) padding-box,
+    linear-gradient(115deg, #3ecf8e, #a87bef 58%, #45c9de) border-box;
+  color: #d7fff0;
   font-weight: 700;
+  box-shadow: 0 0 15px rgba(62, 207, 142, 0.12), 0 0 18px rgba(151, 103, 226, 0.1);
 }
 
 .watch-player {
@@ -2313,7 +2497,9 @@ body.watch-open {
   grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
   gap: 11px;
+  box-sizing: border-box;
   min-width: 0;
+  overflow: hidden;
   padding: 10px;
   border: 1px solid #262b36;
   border-radius: 11px;
@@ -2326,6 +2512,23 @@ body.watch-open {
   transform: translateY(-2px);
 }
 
+.watch-character-portrait-frame {
+  position: relative;
+  width: 64px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #262b36;
+}
+
+.watch-character-portrait-frame::after {
+  position: absolute;
+  inset: 30% 0 0;
+  background: linear-gradient(to top, rgba(10, 12, 16, 0.78), transparent);
+  content: "";
+  pointer-events: none;
+}
+
 .watch-character-portrait {
   display: block;
   width: 64px;
@@ -2333,35 +2536,63 @@ body.watch-open {
   border-radius: 8px;
   background: #262b36;
   object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.watch-character-card:hover .watch-character-portrait {
+  transform: scale(1.07);
 }
 
 .watch-character-details {
   display: grid;
+  width: 100%;
   min-width: 0;
+  overflow: hidden;
   justify-items: start;
   gap: 7px;
 }
 
 .watch-character-name {
   display: -webkit-box;
+  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   color: #f1f5f9;
   font-size: 0.84rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
+  text-overflow: ellipsis;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
 .watch-character-role {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
   padding: 3px 7px;
-  border: 1px solid rgba(62, 207, 142, 0.28);
+  border: 1px solid rgba(154, 164, 178, 0.24);
   border-radius: 999px;
-  background: rgba(62, 207, 142, 0.08);
-  color: #69dda7;
+  background: rgba(23, 26, 33, 0.68);
+  color: #b7c1ce;
   font-size: 0.68rem;
   font-weight: 650;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  backdrop-filter: blur(8px);
+}
+
+.watch-character-role-main {
+  border-color: rgba(62, 207, 142, 0.48);
+  background: linear-gradient(110deg, rgba(33, 157, 111, 0.56), rgba(54, 155, 176, 0.42));
+  color: #e2fff2;
+  box-shadow: 0 0 12px rgba(62, 207, 142, 0.17);
+}
+
+.watch-character-role-supporting {
+  border-color: rgba(154, 164, 178, 0.3);
+  background: rgba(23, 26, 33, 0.62);
+  color: #c3ccd7;
 }
 
 .online-player-panel {
@@ -2633,12 +2864,12 @@ body.cinema-active .watch-player {
   }
 
   .watch-season-list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .watch-season-button {
-    width: 100%;
+    width: auto;
   }
 
   .watch-player .modal-player-tabs {
