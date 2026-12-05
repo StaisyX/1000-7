@@ -296,7 +296,7 @@ window.normalizeAniListAnime = function(item) {
   const trailerId = item.trailer && item.trailer.id ? String(item.trailer.id).trim() : "";
   const isYouTubeTrailer = item.trailer && String(item.trailer.site).toLowerCase() === "youtube";
   const allowedRelationTypes = ["PREQUEL", "SEQUEL", "SIDE_STORY", "PARENT"];
-  const allowedRelationFormats = ["TV", "MOVIE", "OVA", "ONA"];
+  const allowedRelationFormats = ["TV", "TV_SHORT", "MOVIE", "OVA", "ONA"];
   const description = String(item.description || "Описание отсутствует")
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]*>/g, " ")
@@ -413,6 +413,124 @@ window.getAnimeById = async function(idOrAnime) {
     }
   }
   return null;
+};
+
+const _franchiseSeasonCache = new Map();
+
+function getFranchiseAnimeKey(anime) {
+  const anilistId = Number(anime && anime.anilistId);
+  if (Number.isSafeInteger(anilistId) && anilistId > 0) return `anilist-${anilistId}`;
+  const malId = Number(anime && (anime.malId || anime.idMal));
+  if (Number.isSafeInteger(malId) && malId > 0) return `mal-${malId}`;
+  const id = Number(anime && anime.id);
+  if (Number.isSafeInteger(id) && id > 0) return `id-${id}`;
+  return anime && anime.id ? `id-${anime.id}` : "";
+}
+
+window.getFranchiseSeasons = function(anime) {
+  if (!anime || typeof anime !== "object") return Promise.resolve([]);
+  const cacheKey = getFranchiseAnimeKey(anime);
+  if (!cacheKey) return Promise.resolve([]);
+  if (_franchiseSeasonCache.has(cacheKey)) return _franchiseSeasonCache.get(cacheKey);
+
+  const request = (async function() {
+    let start = anime;
+    if ((!Array.isArray(start.relations) || !start.relations.length) &&
+        (start.anilistId || start.malId) && typeof window.getAnimeById === "function") {
+      const detailed = await window.getAnimeById({
+        anilistId: start.anilistId,
+        idMal: start.malId
+      });
+      if (detailed) start = detailed;
+    }
+
+    const allowedFormats = new Set(["TV", "TV_SHORT", "ONA"]);
+    const visited = new Set();
+    const startKey = getFranchiseAnimeKey(start);
+    if (startKey) visited.add(startKey);
+
+    function relationKey(relation) {
+      return getFranchiseAnimeKey({
+        anilistId: relation.anilistId || relation.id,
+        malId: relation.idMal
+      });
+    }
+
+    async function walk(direction) {
+      const found = [];
+      let current = start;
+      for (let step = 0; step < 10; step += 1) {
+        const relation = (Array.isArray(current.relations) ? current.relations : []).find(item =>
+          item && item.relationType === direction && allowedFormats.has(item.format) &&
+          relationKey(item) && !visited.has(relationKey(item))
+        );
+        if (!relation) break;
+
+        const key = relationKey(relation);
+        visited.add(key);
+        let next = typeof window.getAnimeById === "function"
+          ? await window.getAnimeById({
+            anilistId: relation.anilistId || relation.id,
+            idMal: relation.idMal
+          })
+          : null;
+        if (!next) {
+          next = {
+            id: relation.id || relation.anilistId || relation.idMal,
+            anilistId: relation.anilistId || relation.id || null,
+            malId: Number(relation.idMal) || null,
+            title: relation.title || "Без названия",
+            year: relation.year || null,
+            format: relation.format || "TV",
+            image: relation.image || null,
+            relations: []
+          };
+        }
+        found.push(next);
+        current = next;
+      }
+      return found;
+    }
+
+    const previousSeasons = await walk("PREQUEL");
+    const nextSeasons = await walk("SEQUEL");
+    const ordered = previousSeasons.reverse().concat(start, nextSeasons);
+    const unique = [];
+    const included = new Set();
+    ordered.forEach(item => {
+      const key = getFranchiseAnimeKey(item);
+      if (!key || included.has(key)) return;
+      included.add(key);
+      unique.push(item);
+    });
+
+    const seasons = unique
+      .map((item, index) => ({ anime: item, order: index }))
+      .sort((left, right) => {
+        const leftYear = left.anime.year == null ? NaN : Number(left.anime.year);
+        const rightYear = right.anime.year == null ? NaN : Number(right.anime.year);
+        if (Number.isFinite(leftYear) && Number.isFinite(rightYear) && leftYear !== rightYear) {
+          return leftYear - rightYear;
+        }
+        return left.order - right.order;
+      })
+      .map((entry, index) => Object.assign({}, entry.anime, {
+        seasonNumber: index + 1
+      }));
+
+    seasons.forEach(season => {
+      const seasonKey = getFranchiseAnimeKey(season);
+      if (seasonKey) _franchiseSeasonCache.set(seasonKey, Promise.resolve(seasons));
+    });
+    return seasons;
+  })();
+
+  const cachedRequest = request.catch(error => {
+    _franchiseSeasonCache.delete(cacheKey);
+    throw error;
+  });
+  _franchiseSeasonCache.set(cacheKey, cachedRequest);
+  return cachedRequest;
 };
 
 // Пауза между запросами (450мс)

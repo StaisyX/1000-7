@@ -2140,11 +2140,21 @@ body.watch-open {
 }
 
 .watch-seasons {
-  margin-top: 20px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 22px auto 0;
+  padding: 14px 16px;
+  border: 1px solid #262b36;
+  border-radius: 12px;
+  background: #171a21;
+}
+
+.watch-seasons[hidden] {
+  display: none;
 }
 
 .watch-seasons h3 {
-  margin-bottom: 9px;
+  margin: 0 0 10px;
   font-size: 0.98rem;
 }
 
@@ -2156,27 +2166,22 @@ body.watch-open {
 
 .watch-season-button {
   max-width: 100%;
-  min-height: 36px;
-  padding: 7px 10px;
+  min-height: 38px;
+  padding: 7px 12px;
   cursor: pointer;
   font-size: 0.78rem;
-  text-align: left;
+  text-align: center;
 }
 
-.watch-season-button:disabled {
-  cursor: default;
-}
-
-.watch-season-empty {
-  align-self: center;
-  color: #9aa4b2;
-  font-size: 0.8rem;
+.watch-season-button.active {
+  background: rgba(62, 207, 142, 0.12);
+  font-weight: 700;
 }
 
 .watch-player {
   width: 100%;
   max-width: 1100px;
-  margin: 28px auto 0;
+  margin: 18px auto 0;
   padding: clamp(12px, 2vw, 22px);
   border: 1px solid rgba(62, 207, 142, 0.22);
   border-radius: 12px;

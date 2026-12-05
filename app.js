@@ -394,7 +394,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return { element: section, update: update };
   }
 
-  function createModalPlayer(anime, onReleases, relatedInfoPromise) {
+  function createModalPlayer(anime, relatedInfoPromise, initialMode) {
     const player = document.createElement("section");
     player.className = "modal-player watch-player";
     player.setAttribute("aria-label", "Видеоплеер");
@@ -604,6 +604,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentRelease = null;
     let currentRange = 0;
     let currentMode = "kodik";
+    player.__getMode = () => currentMode;
     const rangeSize = 60;
     let pendingResume = null;
     let lastSavedAt = 0;
@@ -1019,6 +1020,9 @@ document.addEventListener("DOMContentLoaded", () => {
     kodikPanel.append(kodikFrameBox, kodikMissingIdPanel);
     player.append(playerTopbar, onlinePanel, kodikPanel, trailerPanel);
     renderKodikPlayer();
+    if (initialMode === "online" || initialMode === "trailer") {
+      selectPlayerMode(initialMode);
+    }
     modalOnlineEpisodeRenderer = renderOnlineEpisodes;
 
     if (typeof window.findAnilibriaReleases !== "function") {
@@ -1026,7 +1030,6 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       Promise.resolve(relatedInfoPromise).then(() => window.findAnilibriaReleases(anime)).then(async releases => {
         if (modalPlayer !== player) return;
-        if (typeof onReleases === "function") onReleases(releases);
         if (!Array.isArray(releases) || !releases.length) {
           showNoRelease();
           return;
@@ -1060,124 +1063,45 @@ document.addEventListener("DOMContentLoaded", () => {
   function createSeasonsSection(anime) {
     const section = document.createElement("section");
     section.className = "watch-seasons";
+    section.hidden = true;
     const heading = document.createElement("h3");
     heading.textContent = "Сезоны";
     const buttons = document.createElement("div");
     buttons.className = "watch-season-list";
-    const seasonEntries = new Map();
-    const formatLabels = {
-      TV: "Сериал",
-      MOVIE: "Фильм",
-      OVA: "OVA",
-      ONA: "ONA",
-      SPECIAL: "Спецвыпуск"
-    };
-
-    function addEntry(entry, kind) {
-      const key = entry.malId
-        ? `mal-${entry.malId}`
-        : (entry.anilistId || entry.id
-          ? `anilist-${entry.anilistId || entry.id}`
-          : `title-${normalizePlayerTitle(entry.title)}-${entry.year || ""}`);
-      const existing = seasonEntries.get(key);
-      if (existing) {
-        if (kind === "release") existing.release = entry;
-        if (kind === "relation") existing.relation = entry;
-        return;
-      }
-      seasonEntries.set(key, {
-        anime: entry,
-        relation: kind === "relation" ? entry : null,
-        release: kind === "release" ? entry : null
-      });
-    }
-
-    function render(releases) {
-      addEntry(anime, "current");
-      (Array.isArray(anime.relations) ? anime.relations : []).forEach(relation => addEntry({
-        id: relation.id,
-        anilistId: relation.anilistId || relation.id,
-        malId: relation.idMal,
-        title: relation.title,
-        year: relation.year,
-        format: relation.format,
-        episodes: relation.episodes,
-        image: relation.image
-      }, "relation"));
-      (Array.isArray(releases) ? releases : []).forEach(release => addEntry(release, "release"));
+    function render(seasons) {
+      const entries = Array.isArray(seasons) ? seasons : [];
+      section.hidden = entries.length < 2;
       buttons.replaceChildren();
-      const entries = Array.from(seasonEntries.values()).sort((left, right) =>
-        (left.anime.year || 0) - (right.anime.year || 0) ||
-        String(left.anime.title).localeCompare(String(right.anime.title), "ru")
-      );
-      entries.forEach(entry => {
-        const seasonAnime = entry.anime;
-        const isCurrent = String(seasonAnime.id) === String(anime.id) ||
-          (anime.malId && String(seasonAnime.malId) === String(anime.malId));
+      if (entries.length < 2) return;
+
+      entries.forEach((season, index) => {
+        const isCurrent = (season.anilistId && anime.anilistId &&
+          String(season.anilistId) === String(anime.anilistId)) ||
+          (season.malId && anime.malId && String(season.malId) === String(anime.malId));
         const button = document.createElement("button");
         button.type = "button";
         button.className = "watch-season-button";
         button.classList.toggle("active", isCurrent);
-        button.disabled = isCurrent;
-        button.textContent = [
-          seasonAnime.title,
-          seasonAnime.year,
-          formatLabels[seasonAnime.format] || seasonAnime.format || "Сериал"
-        ].filter(Boolean).join(" · ");
-        button.addEventListener("click", async () => {
-          if (isCurrent) return;
-          button.disabled = true;
-          const originalText = button.textContent;
-          const previousAnime = activeModalAnime;
+        button.setAttribute("aria-pressed", String(isCurrent));
+        button.title = season.title || "";
+        button.textContent = `${season.seasonNumber || index + 1} сезон${season.year ? ` (${season.year})` : ""}`;
+        button.addEventListener("click", () => {
+          if (isCurrent || activeModalAnime !== anime || !modalBackdrop.classList.contains("open")) return;
           const previousPlayer = modalPlayer;
-          button.textContent = "Загрузка...";
-          buttons.querySelectorAll("button").forEach(seasonButton => {
-            seasonButton.disabled = true;
-          });
-          if (previousPlayer) {
-            stopModalMedia();
-            previousPlayer.hidden = true;
-          }
-          try {
-            let relatedAnime = entry.relation
-              ? await window.getAnimeById({
-                anilistId: entry.relation.anilistId || entry.relation.id,
-                idMal: entry.relation.idMal
-              })
-              : null;
-            if (!relatedAnime) relatedAnime = entry.release || seasonAnime;
-            if (!relatedAnime) throw new Error("Season details are unavailable");
-            if (activeModalAnime !== previousAnime || !modalBackdrop.classList.contains("open")) return;
-            if (!Array.isArray(relatedAnime.relations) || !relatedAnime.relations.length) {
-              relatedAnime.relations = anime.relations || [];
-            }
-            openModal(relatedAnime);
-          } catch (error) {
-            console.warn("[Anime] Could not open season:", error.message);
-            if (activeModalAnime === previousAnime && modalBackdrop.classList.contains("open")) {
-              openModal(previousAnime);
-              if (modalFeedback) modalFeedback.textContent = "Не удалось открыть выбранный сезон.";
-            }
-            button.disabled = false;
-            button.textContent = originalText;
-          }
+          const sourceMode = previousPlayer && typeof previousPlayer.__getMode === "function"
+            ? previousPlayer.__getMode()
+            : "kodik";
+          openModal(season, { sourceMode: sourceMode });
         });
         buttons.appendChild(button);
       });
-      if (entries.length === 1) {
-        const empty = document.createElement("p");
-        empty.className = "watch-season-empty";
-        empty.textContent = "Другие сезоны не найдены.";
-        buttons.appendChild(empty);
-      }
     }
 
     section.append(heading, buttons);
-    render([]);
     return { element: section, update: render };
   }
 
-  function openModal(anime) {
+  function openModal(anime, options) {
     if (!modalBackdrop || !modalBody) return;
     stopModalMedia();
     activeModalAnime = anime;
@@ -1280,23 +1204,33 @@ document.addEventListener("DOMContentLoaded", () => {
     const seasons = createSeasonsSection(anime);
     const characters = createCharactersSection(anime);
     const relatedInfoPromise = enrichAnimeRelations(anime);
+    Promise.resolve(relatedInfoPromise).then(() =>
+      typeof window.getFranchiseSeasons === "function"
+        ? window.getFranchiseSeasons(anime)
+        : []
+    ).then(seasons.update).catch(error => {
+      if (activeModalAnime !== anime) return;
+      console.warn("[Anime] Could not load franchise seasons:", error.message);
+    });
     relatedInfoPromise.then(() => {
       if (activeModalAnime === anime) {
         renderWatchMetadata();
-        seasons.update([]);
         characters.update();
       }
     });
-    const player = createModalPlayer(anime, seasons.update, relatedInfoPromise);
+    const player = createModalPlayer(
+      anime,
+      relatedInfoPromise,
+      options && options.sourceMode
+    );
     details.append(title, meta, genres, synopsis, actions);
     if (externalLinks.childElementCount) details.appendChild(externalLinks);
-    details.appendChild(seasons.element);
     heroLayout.append(poster, details);
     hero.appendChild(heroLayout);
     modalFeedback = document.createElement("p");
     modalFeedback.className = "watch-feedback";
     modalFeedback.setAttribute("aria-live", "polite");
-    modalBody.append(hero, player, characters.element, modalFeedback);
+    modalBody.append(hero, seasons.element, player, characters.element, modalFeedback);
     modal.setAttribute("aria-label", `Просмотр: ${anime.title}`);
     syncModalListControls();
     modalBackdrop.classList.add("open");
