@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KitsuneHub — аниме-каталог</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171a21'/%3E%3Cpath d='M8 7h6v18H8z' fill='%233ecf8e'/%3E%3Cpath d='M18 7h6v6h-6z' fill='%23f1f5f9'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Шапка -->
+  <header class="header">
+    <div class="logo" id="logo">
+      <span class="logo-mark" aria-hidden="true"></span>
+      <span>KitsuneHub</span>
+    </div>
+    <span class="rank-badge" id="rank-badge">Новичок</span>
+  </header>
+
+  <!-- Лента новинок -->
+  <div class="news-ticker" id="news-ticker" hidden>
+    <span class="news-ticker-dot" aria-hidden="true"></span>
+    <span class="news-ticker-label">Новое</span>
+    <button class="news-ticker-body" id="news-ticker-body" type="button"></button>
+    <button class="news-ticker-close" id="news-ticker-close" type="button" aria-label="Скрыть ленту новинок">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Вкладки навигации -->
+  <nav class="tabs">
+    <button class="tab active" id="tab-home">Главная</button>
+    <button class="tab" id="tab-catalog">Каталог</button>
+    <button class="tab" id="tab-pick">Подбор</button>
+    <button class="tab" id="tab-list">Мой список</button>
+    <button class="tab" id="tab-profile">Профиль</button>
+  </nav>
+
+  <!-- Полноэкранная страница просмотра -->
+  <div class="watch-backdrop" id="modal-backdrop">
+    <section class="watch-page" id="modal" role="dialog" aria-modal="true" aria-label="Страница просмотра">
+      <div class="watch-page-nav">
+        <button class="watch-back-button" id="modal-close" type="button">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M19 12H5m7 7-7-7 7-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Назад к каталогу</span>
+        </button>
+      </div>
+      <div class="watch-page-content" id="modal-body"></div>
+    </section>
+  </div>
+
+  <main class="container">
+
+    <!-- Главная -->
+    <section class="tab-section active" id="tab-home-section">
+      <!-- Продолжить просмотр -->
+      <section class="continue-watching" id="continue-watching" hidden aria-labelledby="continue-watching-heading">
+        <div class="continue-watching-head">
+          <h2 class="section-title" id="continue-watching-heading">Продолжить просмотр</h2>
+          <button class="continue-watching-all" id="continue-watching-all" type="button" hidden>Весь список</button>
+        </div>
+        <div class="continue-rail" id="continue-rail"></div>
+      </section>
+
+      <div class="hero">
+        <img class="hero-banner-image" id="hero-banner-image" alt="" aria-hidden="true">
+        <div class="hero-copy">
+          <p class="hero-eyebrow">ТВОЙ ГИД ПО МИРУ АНИМЕ</p>
+          <h1>Истории, которые остаются с тобой.</h1>
+          <p class="hero-sub">Открывай новые миры, собирай любимые тайтлы и выбирай следующую историю под настроение.</p>
+          <div class="hero-actions">
+            <input type="text" class="hero-search" id="hero-search" placeholder="Найти своё следующее аниме...">
+            <button class="btn btn-accent" id="hero-roulette" type="button">Рулетка на вечер</button>
+          </div>
+          <div class="hero-tags" aria-label="Быстрые подборки">
+            <button class="hero-tag" type="button" data-catalog-preset="shonen">Топ сёнены</button>
+            <button class="hero-tag" type="button" data-catalog-preset="short">Короткие на вечер</button>
+            <button class="hero-tag" type="button" data-catalog-preset="movies">Фильмы</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="home-collection" aria-labelledby="season-heading">
+        <h2 class="section-title" id="season-heading">Онгоинги сезона</h2>
+        <div class="grid" id="now-airing-grid"></div>
+      </section>
+      <section class="home-collection" aria-labelledby="popular-heading">
+        <h2 class="section-title" id="popular-heading">Популярное сейчас</h2>
+        <div class="grid" id="popular-grid"></div>
+      </section>
+      <section class="home-collection" aria-labelledby="classics-heading">
+        <h2 class="section-title" id="classics-heading">Классика и топы</h2>
+        <div class="grid" id="classics-grid"></div>
+      </section>
+    </section>
+
+    <!-- Каталог -->
+    <section class="tab-section" id="tab-catalog-section">
+      <h1 class="section-title catalog-heading">Каталог аниме</h1>
+      <div class="catalog-controls">
+        <div class="catalog-field catalog-search-field">
+          <label for="catalog-search">Поиск по названию</label>
+          <input type="search" class="catalog-search" id="catalog-search" placeholder="Например, Стальной алхимик">
+        </div>
+        <div class="catalog-field">
+          <label for="catalog-genre">Жанр</label>
+          <select id="catalog-genre">
+            <option value="">Все жанры</option>
+            <option value="1">Экшен</option>
+            <option value="2">Приключения</option>
+            <option value="4">Комедия</option>
+            <option value="8">Драма</option>
+            <option value="10">Фэнтези</option>
+            <option value="7">Детектив</option>
+            <option value="22">Романтика</option>
+            <option value="24">Фантастика</option>
+            <option value="36">Повседневность</option>
+            <option value="37">Сверхъестественное</option>
+          </select>
+        </div>
+        <div class="catalog-field">
+          <label for="catalog-status">Статус</label>
+          <select id="catalog-status">
+            <option value="">Все</option>
+            <option value="Выходит">Выходит</option>
+            <option value="Завершено">Завершено</option>
+            <option value="Анонсировано">Анонсировано</option>
+          </select>
+        </div>
+        <div class="catalog-field">
+          <label for="catalog-sort">Сортировка</label>
+          <select id="catalog-sort">
+            <option value="score">По рейтингу</option>
+            <option value="year-desc">Сначала новые</option>
+            <option value="year-asc">Сначала старые</option>
+            <option value="title">По названию</option>
+          </select>
+        </div>
+      </div>
+      <div class="catalog-filterbar">
+        <div class="filter-chips" id="catalog-filter-chips" aria-live="polite"></div>
+        <button class="btn btn-secondary" id="catalog-reset" type="button">Сбросить всё</button>
+      </div>
+      <p class="catalog-result-count" id="catalog-result-count" aria-live="polite"></p>
+      <div class="grid" id="catalog-grid"></div>
+      <button class="btn btn-secondary catalog-load-more" id="catalog-load-more" type="button" hidden>
+        Загрузить ещё
+      </button>
+      <div class="catalog-empty" id="catalog-empty" hidden>
+        <p>По заданным условиям ничего не найдено.</p>
+        <button class="btn btn-secondary" id="catalog-empty-reset" type="button">Сбросить фильтры</button>
+      </div>
+    </section>
+
+    <!-- Подбор -->
+    <section class="tab-section" id="tab-pick-section">
+      <h1 class="section-title">Подбор</h1>
+      <div class="pick-mode-tabs" role="tablist" aria-label="Режим подбора">
+        <button class="pick-mode active" id="pick-mode-mood" type="button" role="tab" aria-selected="true">По настроению</button>
+        <button class="pick-mode" id="pick-mode-roulette" type="button" role="tab" aria-selected="false">Рулетка на вечер</button>
+      </div>
+      <section class="pick-panel" id="pick-mood-panel" role="tabpanel">
+        <div class="pick-controls">
+          <div class="catalog-field">
+            <label for="pick-mood">Настроение</label>
+            <select id="pick-mood">
+              <option value="relax">Расслабиться</option>
+              <option value="laugh">Посмеяться</option>
+              <option value="epic">Захватывающий сюжет</option>
+              <option value="short">Что-то короткое</option>
+            </select>
+          </div>
+          <div class="catalog-field">
+            <label for="pick-genre">Жанр</label>
+            <select id="pick-genre">
+              <option value="">Любой жанр</option>
+              <option value="Экшен">Экшен</option>
+              <option value="Приключения">Приключения</option>
+              <option value="Комедия">Комедия</option>
+              <option value="Драма">Драма</option>
+              <option value="Фэнтези">Фэнтези</option>
+              <option value="Детектив">Детектив</option>
+              <option value="Романтика">Романтика</option>
+              <option value="Фантастика">Фантастика</option>
+              <option value="Повседневность">Повседневность</option>
+              <option value="Сверхъестественное">Сверхъестественное</option>
+            </select>
+          </div>
+          <div class="catalog-field">
+            <label for="pick-duration">Длительность</label>
+            <select id="pick-duration">
+              <option value="">Любая</option>
+              <option value="short">До 13 серий или фильм</option>
+              <option value="medium">14–26 серий</option>
+              <option value="long">Больше 26 серий</option>
+            </select>
+          </div>
+          <button class="btn" id="pick-submit" type="button">Подобрать</button>
+        </div>
+        <p class="pick-message" id="pick-message" aria-live="polite">Задайте настроение и нажмите «Подобрать».</p>
+        <button class="btn btn-secondary" id="pick-reset" type="button" hidden>Сбросить параметры</button>
+        <div class="grid" id="pick-results"></div>
+      </section>
+      <section class="pick-panel" id="pick-roulette-panel" role="tabpanel" hidden>
+        <p class="roulette-description">Случайный выбор из списка «Хочу посмотреть».</p>
+        <div class="roulette-display" id="roulette-display" aria-live="polite">Готовы доверить выбор рулетке?</div>
+        <button class="btn" id="roulette-spin" type="button">Крутить рулетку</button>
+        <p class="pick-message" id="roulette-source" aria-live="polite"></p>
+        <div class="grid" id="roulette-result"></div>
+      </section>
+    </section>
+
+    <!-- Мой список -->
+    <section class="tab-section" id="tab-list-section">
+      <h1 class="section-title">Мой список</h1>
+      <div class="list-tabs" role="tablist" aria-label="Статус аниме в списке">
+        <button class="list-tab active" id="list-tab-watching" type="button" role="tab" aria-selected="true" data-list-status="Смотрю">
+          Смотрю <span class="list-count" id="list-count-watching">0</span>
+        </button>
+        <button class="list-tab" id="list-tab-planned" type="button" role="tab" aria-selected="false" data-list-status="Хочу посмотреть">
+          Хочу посмотреть <span class="list-count" id="list-count-planned">0</span>
+        </button>
+        <button class="list-tab" id="list-tab-completed" type="button" role="tab" aria-selected="false" data-list-status="Посмотрел">
+          Посмотрел <span class="list-count" id="list-count-completed">0</span>
+        </button>
+      </div>
+      <div class="grid" id="my-list-grid"></div>
+      <div class="list-empty" id="my-list-empty" hidden></div>
+    </section>
+
+    <!-- Профиль -->
+    <section class="tab-section" id="tab-profile-section">
+      <h1 class="section-title">Профиль</h1>
+      <div class="profile-layout">
+        <section class="profile-panel rank-panel" aria-labelledby="profile-rank-heading">
+          <div class="profile-rank-heading">
+            <div>
+              <p class="profile-eyebrow">Ваш текущий ранг</p>
+              <h2 id="profile-rank-heading"><span id="profile-rank-name">Новичок</span></h2>
+            </div>
+            <span class="profile-xp" id="profile-xp-label">0 XP</span>
+          </div>
+          <div class="rank-progress-track" id="profile-rank-progress" role="progressbar"
+               aria-label="Прогресс до следующего ранга" aria-valuemin="0" aria-valuemax="150" aria-valuenow="0">
+            <span class="rank-progress-fill" id="profile-rank-fill"></span>
+          </div>
+          <p class="profile-rank-caption" id="profile-rank-caption">До следующего ранга: 150 XP</p>
+        </section>
+
+        <section class="profile-stats-grid" aria-label="Статистика профиля">
+          <article class="profile-panel profile-stat">
+            <span class="profile-stat-label">Всего тайтлов</span>
+            <strong class="profile-stat-value" id="profile-total-titles">0</strong>
+          </article>
+          <article class="profile-panel profile-stat">
+            <span class="profile-stat-label">Просмотрено серий</span>
+            <strong class="profile-stat-value" id="profile-watched-episodes">0</strong>
+          </article>
+          <article class="profile-panel profile-stat">
+            <span class="profile-stat-label">Время просмотра</span>
+            <strong class="profile-stat-value profile-time-value" id="profile-watch-time">0 мин</strong>
+          </article>
+          <article class="profile-panel profile-stat">
+            <span class="profile-stat-label">Средняя оценка</span>
+            <strong class="profile-stat-value" id="profile-average-score">—</strong>
+          </article>
+        </section>
+
+        <section class="profile-panel profile-genres-panel" aria-labelledby="profile-genres-heading">
+          <h2 class="profile-section-heading" id="profile-genres-heading">Статистика вкусов</h2>
+          <div class="profile-genres" id="profile-genres"></div>
+        </section>
+
+        <section class="profile-panel profile-achievements-panel" aria-labelledby="profile-achievements-heading">
+          <div class="profile-section-heading-row">
+            <h2 class="profile-section-heading" id="profile-achievements-heading">Достижения</h2>
+            <span class="profile-achievement-count" id="profile-achievement-count">0 / 14</span>
+          </div>
+          <div class="achievement-grid" id="profile-achievements"></div>
+        </section>
+
+        <section class="profile-panel profile-backup-panel" aria-labelledby="profile-backup-heading">
+          <div>
+            <h2 class="profile-section-heading" id="profile-backup-heading">Резервная копия</h2>
+            <p class="profile-backup-description">Сохраните список в JSON или восстановите его из файла.</p>
+          </div>
+          <div class="profile-backup-actions">
+            <button class="btn btn-accent" id="profile-export" type="button">Экспорт списка (JSON)</button>
+            <button class="btn btn-secondary" id="profile-import" type="button">Импорт списка (JSON)</button>
+            <input id="profile-import-file" type="file" accept=".json,application/json" hidden>
+          </div>
+        </section>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  <button class="scroll-top" id="scroll-top" type="button" aria-label="Наверх" title="Наверх">
+    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M12 19V5M5 12L12 5L19 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="fallback-data.js"></script>
+  <script src="api.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>
