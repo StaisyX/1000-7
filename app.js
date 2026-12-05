@@ -419,13 +419,13 @@ document.addEventListener("DOMContentLoaded", () => {
     tabs.setAttribute("aria-label", "Источник видео");
     const onlineTab = document.createElement("button");
     onlineTab.type = "button";
-    onlineTab.className = "modal-player-tab watch-source-button active";
+    onlineTab.className = "modal-player-tab watch-source-button";
     onlineTab.append(makePlayerIcon(["M5 4v16l14-8z"]), document.createTextNode("AniLibria"));
     onlineTab.setAttribute("role", "tab");
-    onlineTab.setAttribute("aria-selected", "true");
+    onlineTab.setAttribute("aria-selected", "false");
     const kodikTab = document.createElement("button");
     kodikTab.type = "button";
-    kodikTab.className = "modal-player-tab watch-source-button";
+    kodikTab.className = "modal-player-tab watch-source-button active";
     const kodikLabel = document.createElement("span");
     kodikLabel.className = "watch-source-kodik-label";
     const kodikName = document.createElement("span");
@@ -439,7 +439,7 @@ document.addEventListener("DOMContentLoaded", () => {
     );
     kodikTab.setAttribute("role", "tab");
     kodikTab.setAttribute("aria-label", "Kodik (AniDUB и другие озвучки)");
-    kodikTab.setAttribute("aria-selected", "false");
+    kodikTab.setAttribute("aria-selected", "true");
     const trailerTab = document.createElement("button");
     trailerTab.type = "button";
     trailerTab.className = "modal-player-tab watch-source-button";
@@ -450,10 +450,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const onlinePanel = document.createElement("div");
     onlinePanel.className = "modal-player-panel online-player-panel";
     onlinePanel.setAttribute("role", "tabpanel");
+    onlinePanel.hidden = true;
     const kodikPanel = document.createElement("div");
     kodikPanel.className = "modal-player-panel kodik-player-panel";
     kodikPanel.setAttribute("role", "tabpanel");
-    kodikPanel.hidden = true;
     const trailerPanel = document.createElement("div");
     trailerPanel.className = "modal-player-panel";
     trailerPanel.setAttribute("role", "tabpanel");
@@ -558,139 +558,52 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     trailerPanel.appendChild(frameBox);
 
-    const kodikForm = document.createElement("form");
-    kodikForm.className = "kodik-token-form";
-    const kodikTokenLabel = document.createElement("label");
-    kodikTokenLabel.className = "watch-control-label";
-    kodikTokenLabel.textContent = "Токен Kodik";
-    const kodikTokenInput = document.createElement("input");
-    kodikTokenInput.type = "password";
-    kodikTokenInput.className = "watch-player-input";
-    kodikTokenInput.autocomplete = "new-password";
-    kodikTokenInput.placeholder = "Вставьте API-токен Kodik";
-    kodikTokenInput.setAttribute("aria-label", "API-токен Kodik");
-    const kodikSaveButton = document.createElement("button");
-    kodikSaveButton.type = "submit";
-    kodikSaveButton.className = "watch-player-button";
-    kodikSaveButton.textContent = "Сохранить токен и загрузить";
-    kodikTokenLabel.appendChild(kodikTokenInput);
-    kodikForm.append(kodikTokenLabel, kodikSaveButton);
-    const kodikHint = document.createElement("p");
-    kodikHint.className = "watch-player-hint";
-    kodikHint.textContent = "Введите API-токен Kodik. Сервис надёжнее работает по HTTPS, например на GitHub Pages.";
-    const kodikMessage = document.createElement("p");
-    kodikMessage.className = "online-player-message";
-    kodikMessage.setAttribute("aria-live", "polite");
-    kodikMessage.hidden = true;
-    const kodikVoiceSelect = document.createElement("select");
-    kodikVoiceSelect.className = "watch-player-select";
-    kodikVoiceSelect.setAttribute("aria-label", "Озвучка Kodik");
-    kodikVoiceSelect.hidden = true;
     const kodikFrameBox = document.createElement("div");
     kodikFrameBox.className = "kodik-frame-box";
-    let kodikRequestId = 0;
-    let kodikLoadedToken = "";
-    let kodikVoiceovers = [];
+    const kodikMissingIdPanel = document.createElement("div");
+    kodikMissingIdPanel.className = "online-empty-state kodik-missing-id";
+    kodikMissingIdPanel.hidden = true;
+    const kodikMissingIdMessage = document.createElement("p");
+    kodikMissingIdMessage.textContent = "ID тайтла не найден. Выберите другой источник.";
+    const kodikMissingIdActions = document.createElement("div");
+    kodikMissingIdActions.className = "online-empty-actions";
+    const kodikFallbackOnline = document.createElement("button");
+    kodikFallbackOnline.type = "button";
+    kodikFallbackOnline.className = "watch-player-button watch-empty-action watch-empty-action-primary";
+    kodikFallbackOnline.textContent = "Открыть AniLibria";
+    const kodikFallbackTrailer = document.createElement("button");
+    kodikFallbackTrailer.type = "button";
+    kodikFallbackTrailer.className = "watch-player-button watch-empty-action";
+    kodikFallbackTrailer.textContent = "Смотреть трейлер";
+    kodikMissingIdActions.append(kodikFallbackOnline, kodikFallbackTrailer);
+    kodikMissingIdPanel.append(kodikMissingIdMessage, kodikMissingIdActions);
 
-    function renderKodikVoiceover() {
-      const voiceover = kodikVoiceovers[Number(kodikVoiceSelect.value)];
-      if (!voiceover) return;
+    function renderKodikPlayer() {
+      kodikFrameBox.replaceChildren();
+      const malId = Number(anime.malId);
+      if (!Number.isSafeInteger(malId) || malId <= 0) {
+        kodikFrameBox.hidden = true;
+        kodikMissingIdPanel.hidden = false;
+        return;
+      }
+
+      kodikFrameBox.hidden = false;
+      kodikMissingIdPanel.hidden = true;
       const frame = document.createElement("iframe");
-      frame.src = voiceover.url;
-      frame.title = `${anime.title}: ${voiceover.label}`;
-      frame.allow = "autoplay; fullscreen; picture-in-picture";
-      frame.allowFullscreen = true;
-      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.src = `https://kodikplayer.com/find-player?shikimoriID=${encodeURIComponent(String(malId))}`;
+      frame.title = `Kodik: ${anime.title}`;
+      frame.setAttribute("frameborder", "0");
+      frame.setAttribute("allowfullscreen", "");
+      frame.setAttribute("allow", "autoplay *; fullscreen *");
+      frame.setAttribute("referrerpolicy", "no-referrer");
       kodikFrameBox.replaceChildren(frame);
     }
-
-    kodikVoiceSelect.addEventListener("change", renderKodikVoiceover);
-
-    async function loadKodik(token) {
-      const requestId = ++kodikRequestId;
-      const malId = Number(anime.malId || anime.id);
-      kodikFrameBox.replaceChildren();
-      kodikVoiceSelect.replaceChildren();
-      kodikVoiceSelect.hidden = true;
-      kodikMessage.hidden = false;
-      if (!Number.isInteger(malId) || malId <= 0) {
-        kodikMessage.textContent = "Для поиска в Kodik не найден ID MyAnimeList этого тайтла.";
-        return;
-      }
-
-      kodikMessage.textContent = "Ищем доступные озвучки...";
-      const url = new URL("https://kodikapi.com/search");
-      url.searchParams.set("token", token);
-      url.searchParams.set("shikimori_id", String(malId));
-      url.searchParams.set("with_episodes", "true");
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 10000);
-      try {
-        const response = await fetch(url.href, { signal: controller.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        if (requestId !== kodikRequestId || modalPlayer !== player) return;
-        const results = Array.isArray(data.results) ? data.results : [];
-        const voiceovers = results.map(result => {
-          const rawUrl = result && (result.link || result.iframe_url || result.url);
-          const playerUrl = safeHttpUrl(typeof rawUrl === "string" && rawUrl.indexOf("//") === 0
-            ? `https:${rawUrl}`
-            : rawUrl);
-          if (!playerUrl || playerUrl.protocol !== "https:" ||
-              !/^([a-z0-9-]+\.)*kodik\.(info|biz|cc|com|online|co|tv)$/i.test(playerUrl.hostname)) return null;
-          const translation = result.translation;
-          const label = typeof translation === "string"
-            ? translation
-            : translation && (translation.title || translation.name) || result.title || result.title_orig;
-          return { url: playerUrl.href, label: label || "Озвучка" };
-        }).filter(Boolean);
-        if (!voiceovers.length) {
-          kodikMessage.textContent = "Для этого тайтла не найдено доступных озвучек.";
-          return;
-        }
-        voiceovers.forEach((voiceover, index) => {
-          const option = document.createElement("option");
-          option.value = String(index);
-          option.textContent = voiceover.label;
-          kodikVoiceSelect.appendChild(option);
-        });
-        kodikVoiceovers = voiceovers;
-        kodikVoiceSelect.hidden = false;
-        kodikVoiceSelect.value = "0";
-        renderKodikVoiceover();
-        kodikMessage.textContent = `Доступно озвучек: ${voiceovers.length}.`;
-      } catch (error) {
-        if (requestId === kodikRequestId && modalPlayer === player) {
-          kodikMessage.textContent = `Не удалось загрузить Kodik: ${error.message}`;
-        }
-      } finally {
-        window.clearTimeout(timeoutId);
-      }
-    }
-
-    kodikForm.addEventListener("submit", event => {
-      event.preventDefault();
-      kodikMessage.hidden = false;
-      const token = kodikTokenInput.value.trim();
-      if (!token) {
-        kodikMessage.textContent = "Введите токен Kodik.";
-        return;
-      }
-      try {
-        window.localStorage.setItem("kitsunehub_kodik_token", token);
-        kodikTokenInput.value = "";
-        kodikLoadedToken = token;
-        loadKodik(token);
-      } catch (error) {
-        kodikMessage.textContent = `Не удалось сохранить токен в браузере: ${error.message}`;
-      }
-    });
 
     let releaseEpisodes = [];
     let activeEpisode = null;
     let currentRelease = null;
     let currentRange = 0;
-    let currentMode = "online";
+    let currentMode = "kodik";
     const rangeSize = 60;
     let pendingResume = null;
     let lastSavedAt = 0;
@@ -975,22 +888,7 @@ document.addEventListener("DOMContentLoaded", () => {
         playEpisode(activeEpisode, pendingResume ? pendingResume.time : 0);
       }
       if (mode !== "kodik") kodikFrameBox.replaceChildren();
-      if (mode === "kodik") {
-        let token = "";
-        try {
-          token = window.localStorage.getItem("kitsunehub_kodik_token") || "";
-        } catch (error) {
-          kodikMessage.textContent = `Не удалось прочитать токен Kodik: ${error.message}`;
-          return;
-        }
-        if (!token) {
-          kodikMessage.hidden = true;
-        } else if (token !== kodikLoadedToken || !kodikFrameBox.querySelector("iframe")) {
-          kodikMessage.hidden = false;
-          kodikLoadedToken = token;
-          loadKodik(token);
-        }
-      }
+      if (mode === "kodik") renderKodikPlayer();
     }
 
     function nextEpisode() {
@@ -1029,6 +927,8 @@ document.addEventListener("DOMContentLoaded", () => {
     onlineTab.addEventListener("click", () => selectPlayerMode("online"));
     kodikTab.addEventListener("click", () => selectPlayerMode("kodik"));
     trailerTab.addEventListener("click", () => selectPlayerMode("trailer"));
+    kodikFallbackOnline.addEventListener("click", () => selectPlayerMode("online"));
+    kodikFallbackTrailer.addEventListener("click", () => selectPlayerMode("trailer"));
     openKodikButton.addEventListener("click", () => selectPlayerMode("kodik"));
     watchTrailerButton.addEventListener("click", () => selectPlayerMode("trailer"));
     qualitySelect.addEventListener("change", () => {
@@ -1106,7 +1006,7 @@ document.addEventListener("DOMContentLoaded", () => {
       setCinema(false);
     };
 
-    tabs.append(onlineTab, kodikTab, trailerTab);
+    tabs.append(kodikTab, onlineTab, trailerTab);
     playerTopbar.append(playerIdentity, tabs);
     onlinePanel.append(
       onlineMessage,
@@ -1116,8 +1016,9 @@ document.addEventListener("DOMContentLoaded", () => {
       onlineEpisodeRangeTabs,
       onlineEpisodeGrid
     );
-    kodikPanel.append(kodikForm, kodikHint, kodikMessage, kodikVoiceSelect, kodikFrameBox);
+    kodikPanel.append(kodikFrameBox, kodikMissingIdPanel);
     player.append(playerTopbar, onlinePanel, kodikPanel, trailerPanel);
+    renderKodikPlayer();
     modalOnlineEpisodeRenderer = renderOnlineEpisodes;
 
     if (typeof window.findAnilibriaReleases !== "function") {

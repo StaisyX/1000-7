@@ -288,8 +288,10 @@ window.normalizeAniListAnime = function(item) {
   if (!item) return null;
   const titles = item.title || {};
   const format = item.format || "TV";
-  const fallbackAnime = item.idMal && Array.isArray(window.FALLBACK_ANIME)
-    ? window.FALLBACK_ANIME.find(anime => anime.malId === item.idMal)
+  const parsedMalId = Number(item.idMal);
+  const malId = Number.isSafeInteger(parsedMalId) && parsedMalId > 0 ? parsedMalId : null;
+  const fallbackAnime = malId && Array.isArray(window.FALLBACK_ANIME)
+    ? window.FALLBACK_ANIME.find(anime => Number(anime.malId) === malId)
     : null;
   const trailerId = item.trailer && item.trailer.id ? String(item.trailer.id).trim() : "";
   const isYouTubeTrailer = item.trailer && String(item.trailer.site).toLowerCase() === "youtube";
@@ -306,8 +308,8 @@ window.normalizeAniListAnime = function(item) {
     : null;
 
   return {
-    id: getStableAnimeId(item.idMal, fallbackAnime, item.id),
-    malId: item.idMal || null,
+    id: getStableAnimeId(malId, fallbackAnime, item.id),
+    malId: malId,
     anilistId: item.id || null,
     title: fallbackAnime
       ? fallbackAnime.title
@@ -335,7 +337,7 @@ window.normalizeAniListAnime = function(item) {
     trailerEmbedUrl: isYouTubeTrailer && trailerId
       ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(trailerId)}?autoplay=0`
       : null,
-    malUrl: item.idMal ? `https://myanimelist.net/anime/${item.idMal}` : null,
+    malUrl: malId ? `https://myanimelist.net/anime/${malId}` : null,
     relations: item.relations && Array.isArray(item.relations.edges)
       ? item.relations.edges
         .filter(edge => edge && allowedRelationTypes.indexOf(edge.relationType) !== -1 &&
@@ -427,8 +429,10 @@ function _throttle() {
 // Нормализация аниме из ответа Jikan к формату FALLBACK_ANIME
 window.normalizeJikanAnime = function(item) {
   if (!item) return null;
-  const fallbackAnime = item.mal_id && Array.isArray(window.FALLBACK_ANIME)
-    ? window.FALLBACK_ANIME.find(anime => anime.malId === item.mal_id)
+  const parsedMalId = Number(item.mal_id);
+  const malId = Number.isSafeInteger(parsedMalId) && parsedMalId > 0 ? parsedMalId : null;
+  const fallbackAnime = malId && Array.isArray(window.FALLBACK_ANIME)
+    ? window.FALLBACK_ANIME.find(anime => Number(anime.malId) === malId)
     : null;
 
   // Год из нескольких возможных полей
@@ -466,8 +470,8 @@ window.normalizeJikanAnime = function(item) {
   if (moods.length === 0) moods.push("epic");
 
   return {
-    id: getStableAnimeId(item.mal_id, fallbackAnime, item.id || Date.now()),
-    malId: item.mal_id || null,
+    id: getStableAnimeId(malId, fallbackAnime, item.id || Date.now()),
+    malId: malId,
     title: fallbackAnime
       ? fallbackAnime.title
       : (item.title || item.title_english || item.title_japanese || "Без названия"),
@@ -485,7 +489,7 @@ window.normalizeJikanAnime = function(item) {
     trailerEmbedUrl: item.trailer && item.trailer.embed_url
       ? item.trailer.embed_url.replace("autoplay=1", "autoplay=0")
       : null,
-    malUrl: item.url || (item.mal_id ? `https://myanimelist.net/anime/${item.mal_id}` : null)
+    malUrl: item.url || (malId ? `https://myanimelist.net/anime/${malId}` : null)
   };
 };
 
