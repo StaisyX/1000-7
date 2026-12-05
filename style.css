@@ -517,30 +517,36 @@ body {
   isolation: isolate;
   display: flex;
   align-items: center;
-  min-height: 310px;
+  min-height: 420px;
   overflow: hidden;
-  background: #171a21;
+  background: #0f1115;
   border: 1px solid #262b36;
-  border-radius: 16px;
+  border-radius: 20px;
   padding: clamp(24px, 5vw, 52px);
   margin-bottom: 28px;
   text-align: left;
+  box-shadow: 0 0 40px rgba(123, 31, 162, 0.3);
+  animation: heroAppear 0.7s ease both;
 }
 
-.hero-banner-image {
+.hero::after {
   position: absolute;
   z-index: 0;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 28%;
+  background-image:
+    linear-gradient(90deg, rgba(13, 13, 18, 0.84) 0%, rgba(13, 13, 18, 0.56) 48%, rgba(13, 13, 18, 0.2) 100%),
+    linear-gradient(180deg, rgba(13, 13, 18, 0.14) 0%, rgba(15, 17, 21, 0.2) 48%, #0f1115 100%),
+    var(--hero-art, url("https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=1920"));
+  background-position: center, center, center 34%;
+  background-size: cover;
+  content: "";
   opacity: 0;
-  transition: opacity 0.45s ease;
+  pointer-events: none;
+  transition: opacity 0.75s ease;
 }
 
-.hero-banner-image.loaded {
-  opacity: 0.92;
+.hero-art-visible::after {
+  opacity: 1;
 }
 
 .hero::before {
@@ -548,16 +554,35 @@ body {
   z-index: 1;
   inset: 0;
   background:
-    linear-gradient(to right, rgba(15, 17, 21, 0.95), rgba(15, 17, 21, 0.55)),
-    linear-gradient(to top, rgba(15, 17, 21, 0.52), transparent 65%);
+    radial-gradient(ellipse at 86% 34%, rgba(123, 31, 162, 0.13), transparent 40%),
+    linear-gradient(to top, rgba(15, 17, 21, 0.28), transparent 58%);
   content: "";
   pointer-events: none;
+}
+
+.hero-banner {
+  background-color: #0f1115;
+}
+
+.hero-banner.hero-art-visible {
+  box-shadow: 0 0 40px rgba(123, 31, 162, 0.3), 0 18px 54px rgba(0, 0, 0, 0.28);
 }
 
 .hero-copy {
   position: relative;
   z-index: 2;
   width: min(100%, 640px);
+}
+
+@keyframes heroAppear {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .hero h1 {
@@ -2326,9 +2351,9 @@ body.watch-open {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  width: 100vw;
+  width: 100%;
   min-height: 380px;
-  margin: 0 0 0 calc(50% - 50vw);
+  margin: 0;
   padding: clamp(24px, 4vw, 48px) clamp(12px, 3vw, 32px);
   background: #171a21;
 }
@@ -3219,5 +3244,124 @@ body.cinema-active .watch-player {
 
   .watch-empty-action {
     width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .container {
+    width: 100%;
+    max-width: none;
+    padding: 18px 14px 44px;
+  }
+
+  .tabs {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .tab {
+    flex: 1 1 120px;
+    min-width: 0;
+    padding: 11px 12px;
+    text-align: center;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 14px;
+  }
+
+  .hero {
+    min-height: 350px;
+    padding: 24px 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 14px 12px 36px;
+  }
+
+  .header {
+    padding-inline: 12px;
+  }
+
+  .hero {
+    min-height: 300px;
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .hero-eyebrow {
+    margin: 0 0 6px;
+    font-size: 0.72rem;
+    line-height: 1.2;
+  }
+
+  .hero::after {
+    background-position: center, center, center 28%;
+  }
+
+  .hero::before {
+    background:
+      linear-gradient(90deg, rgba(13, 13, 18, 0.62), rgba(13, 13, 18, 0.28)),
+      linear-gradient(to top, rgba(15, 17, 21, 0.44), transparent 76%);
+  }
+
+  .hero h1 {
+    font-size: clamp(1.55rem, 7vw, 1.8rem);
+    line-height: 1.08;
+    margin: 0 0 8px;
+  }
+
+  .hero-sub {
+    margin: 0 0 12px;
+    font-size: 0.82rem;
+    line-height: 1.35;
+  }
+
+  .hero-actions {
+    gap: 6px;
+  }
+
+  .hero-actions .hero-search,
+  .hero-actions .btn {
+    min-height: 35px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+  }
+
+  .hero-tags {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-top: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .hero-tags::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hero-tag {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    font-size: 0.72rem;
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero {
+    animation: none;
+  }
+
+  .hero::after {
+    transition: none;
   }
 }

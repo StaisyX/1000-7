@@ -52,7 +52,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   const heroSearch = document.getElementById("hero-search");
-  const heroBannerImage = document.getElementById("hero-banner-image");
+  const heroBanner = document.getElementById("hero-banner");
+  const heroBannerArtUrl = "https://images.unsplash.com/photo-1578632767115-351597cf2477?q=80&w=1920";
   const catalogTab = document.getElementById("tab-catalog");
   const catalogSearch = document.getElementById("catalog-search");
   const catalogGenre = document.getElementById("catalog-genre");
@@ -2053,35 +2054,14 @@ document.addEventListener("DOMContentLoaded", () => {
     return card;
   }
 
-  function setHeroBanner(anime) {
-    if (!heroBannerImage) return;
-    const fallbackAnime = anime && Array.isArray(window.FALLBACK_ANIME)
-      ? window.FALLBACK_ANIME.find(item =>
-        (item.malId && String(item.malId) === String(anime.malId || anime.id)) ||
-        String(item.id) === String(anime.id)
-      )
-      : null;
-    const imageUrl = anime && anime.bannerImage
-      ? anime.bannerImage
-      : (fallbackAnime && fallbackAnime.bannerImage) || (anime && anime.image) ||
-        (fallbackAnime && fallbackAnime.image);
-
-    if (!imageUrl) {
-      heroBannerImage.removeAttribute("src");
-      heroBannerImage.classList.remove("loaded");
-      return;
-    }
-    if (heroBannerImage.getAttribute("src") === imageUrl) {
-      if (heroBannerImage.complete && heroBannerImage.naturalWidth > 0) {
-        heroBannerImage.classList.add("loaded");
-      }
-      return;
-    }
-
-    heroBannerImage.classList.remove("loaded");
-    heroBannerImage.onload = () => heroBannerImage.classList.add("loaded");
-    heroBannerImage.onerror = () => heroBannerImage.classList.remove("loaded");
-    heroBannerImage.src = imageUrl;
+  function setHeroBanner() {
+    if (!heroBanner || heroBanner.dataset.artRequested === "true") return;
+    heroBanner.dataset.artRequested = "true";
+    heroBanner.style.setProperty("--hero-art", `url("${heroBannerArtUrl}")`);
+    const preload = new Image();
+    preload.onload = () => heroBanner.classList.add("hero-art-visible");
+    preload.onerror = () => heroBanner.classList.add("hero-art-visible");
+    preload.src = heroBannerArtUrl;
   }
 
   function updateCardBadge(card) {
