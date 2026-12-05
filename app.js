@@ -28,6 +28,9 @@ document.addEventListener("DOMContentLoaded", () => {
     { id: "night-owl", name: "Ночная сова", description: "Посмотреть серию поздно вечером или ночью.", icon: ["M20 15.5A8 8 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z", "M16 4v4", "M14 6h4"] }
   ];
   let syncingAchievements = false;
+  let achievementStateSnapshot = null;
+  let lastAchievementToastAt = 0;
+  const achievementToastCooldownMs = 3500;
   const tabs = [
     { id: "tab-home", section: "tab-home-section" },
     { id: "tab-catalog", section: "tab-catalog-section" },
@@ -69,6 +72,128 @@ document.addEventListener("DOMContentLoaded", () => {
     hasNextPage: false,
     loadingMore: false
   };
+  const customSelectControls = Object.create(null);
+
+  function setCustomSelectValue(inputId, value, dispatchChange) {
+    const control = customSelectControls[inputId];
+    if (!control) return;
+    const selected = control.options.find(option => option.dataset.value === String(value));
+    if (!selected) return;
+    control.input.value = selected.dataset.value;
+    control.valueLabel.textContent = selected.textContent.trim();
+    control.options.forEach(option => {
+      option.setAttribute("aria-selected", String(option === selected));
+    });
+    if (dispatchChange) {
+      control.input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
+  function getCustomSelectLabel(inputId) {
+    const control = customSelectControls[inputId];
+    if (!control) return "";
+    const selected = control.options.find(option => option.dataset.value === control.input.value);
+    return selected ? selected.textContent.trim() : "";
+  }
+
+  function setupCustomSelect(inputId) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const root = input.closest(".custom-select");
+    if (!root) return;
+    const trigger = root.querySelector(".custom-select-trigger");
+    const valueLabel = root.querySelector(".custom-select-value");
+    const listbox = root.querySelector('[role="listbox"]');
+    const options = Array.from(root.querySelectorAll('[role="option"]'));
+    if (!trigger || !valueLabel || !listbox || !options.length) return;
+    const control = { input: input, root: root, trigger: trigger, valueLabel: valueLabel, listbox: listbox, options: options };
+    customSelectControls[inputId] = control;
+
+    function close(focusTrigger) {
+      listbox.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (focusTrigger) trigger.focus();
+    }
+
+    function open() {
+      Object.keys(customSelectControls).forEach(id => {
+        const other = customSelectControls[id];
+        if (other !== control) {
+          other.listbox.hidden = true;
+          other.trigger.setAttribute("aria-expanded", "false");
+        }
+      });
+      listbox.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      const selected = options.findIndex(option => option.dataset.value === input.value);
+      options[selected < 0 ? 0 : selected].focus();
+    }
+
+    function choose(option) {
+      setCustomSelectValue(inputId, option.dataset.value, true);
+      close(true);
+    }
+
+    function focusOption(index) {
+      const bounded = Math.max(0, Math.min(options.length - 1, index));
+      options[bounded].focus();
+    }
+
+    trigger.addEventListener("click", () => {
+      if (listbox.hidden) open();
+      else close(false);
+    });
+    trigger.addEventListener("keydown", event => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (listbox.hidden) open();
+        else focusOption(options.findIndex(option => option.dataset.value === input.value) +
+          (event.key === "ArrowDown" ? 1 : -1));
+      } else if (event.key === "Escape" && !listbox.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        close(false);
+      }
+    });
+    options.forEach((option, index) => {
+      option.addEventListener("click", () => choose(option));
+      option.addEventListener("keydown", event => {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          focusOption(index + 1);
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          focusOption(index - 1);
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          focusOption(0);
+        } else if (event.key === "End") {
+          event.preventDefault();
+          focusOption(options.length - 1);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+        } else if (event.key === "Tab") {
+          close(false);
+        }
+      });
+    });
+    document.addEventListener("pointerdown", event => {
+      if (!root.contains(event.target)) close(false);
+    });
+    input.addEventListener("change", () => {
+      const selected = options.find(option => option.dataset.value === input.value);
+      if (selected) {
+        valueLabel.textContent = selected.textContent.trim();
+        options.forEach(option => option.setAttribute("aria-selected", String(option === selected)));
+      }
+    });
+    setCustomSelectValue(inputId, input.value, false);
+  }
+
+  ["catalog-genre", "catalog-sort", "pick-genre"].forEach(setupCustomSelect);
+
   let catalogData = window.FALLBACK_ANIME.slice();
   let searchTimer = null;
   let searchRequest = 0;
@@ -140,6 +265,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const modalClose = document.getElementById("modal-close");
   const modalBody = document.getElementById("modal-body");
   const toastRegion = document.getElementById("toast-region");
+  const toastRegionOriginalParent = toastRegion && toastRegion.parentNode;
+  const toastRegionOriginalNextSibling = toastRegion && toastRegion.nextSibling;
   let activeModalAnime = null;
   let modalStatusButtons = {};
   let modalRemoveButton = null;
@@ -152,6 +279,36 @@ document.addEventListener("DOMContentLoaded", () => {
   let onlineHlsInstance = null;
   let characterVisit = null;
   let characterVisitFallbackTimer = null;
+  const localizedMetCharacterNames = Object.create(null);
+  const metCharacterLocalizationRequests = new Set();
+
+  function syncToastRegionFullscreen() {
+    if (!toastRegion) return;
+    const fullscreenElement = document.fullscreenElement;
+    if (fullscreenElement && modalPlayer && modalPlayer.contains(fullscreenElement)) {
+      if (toastRegion.parentNode !== modalPlayer) modalPlayer.appendChild(toastRegion);
+      toastRegion.classList.add("toast-region-fullscreen");
+    } else {
+      toastRegion.classList.remove("toast-region-fullscreen");
+      if (toastRegionOriginalParent && toastRegion.parentNode !== toastRegionOriginalParent) {
+        const nextSibling = toastRegionOriginalNextSibling &&
+          toastRegionOriginalNextSibling.parentNode === toastRegionOriginalParent
+          ? toastRegionOriginalNextSibling
+          : null;
+        toastRegionOriginalParent.insertBefore(toastRegion, nextSibling);
+      }
+    }
+    const fullscreenButton = modalPlayer && modalPlayer.querySelector(".player-fullscreen-btn");
+    const active = Boolean(fullscreenElement && modalPlayer && modalPlayer.contains(fullscreenElement));
+    if (fullscreenButton) {
+      fullscreenButton.setAttribute("aria-pressed", String(active));
+      fullscreenButton.setAttribute("aria-label", active
+        ? "Выйти из полноэкранного режима"
+        : "Полноэкранный режим плеера");
+    }
+  }
+
+  document.addEventListener("fullscreenchange", syncToastRegionFullscreen);
 
   function destroyOnlineHls() {
     if (!onlineHlsInstance) return;
@@ -188,7 +345,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("animehub:notification", event => {
     if (!toastRegion || !event.detail || !event.detail.message) return;
     const toast = document.createElement("div");
-    toast.className = "toast";
+    toast.className = `toast${event.detail.message === "Ошихитэё... Unravel пропускать нельзя!" ? " unravel-toast" : ""}`;
     toast.textContent = event.detail.message;
     toastRegion.appendChild(toast);
     window.setTimeout(() => toast.remove(), 4200);
@@ -247,20 +404,21 @@ document.addEventListener("DOMContentLoaded", () => {
     title.textContent = animeTitle;
     copy.append(heading, message, title);
     toast.append(avatar, copy);
-    toastRegion.classList.add("toast-region-centered");
+    toastRegion.classList.add("toast-region-rewards");
     toastRegion.appendChild(toast);
     window.setTimeout(() => toast.classList.add("toast-leaving"), 4100);
     window.setTimeout(() => {
       toast.remove();
-      if (!toastRegion.querySelector(".character-met-toast")) {
-        toastRegion.classList.remove("toast-region-centered");
+      if (!toastRegion.querySelector(".achievement-toast, .character-met-toast")) {
+        toastRegion.classList.remove("toast-region-rewards");
       }
     }, 4500);
   }
 
   function tryMeetCharacterForVisit() {
     const visit = characterVisit;
-    if (!visit || visit.met || (!visit.playerTriggered && !visit.fallbackElapsed)) return;
+    if (!visit || !visit.charactersReady || visit.met ||
+        (!visit.playerTriggered && !visit.fallbackElapsed)) return;
     const characters = Array.isArray(visit.anime.characters)
       ? visit.anime.characters.filter(character => character && character.name)
       : [];
@@ -295,7 +453,9 @@ document.addEventListener("DOMContentLoaded", () => {
       anime: anime,
       playerTriggered: false,
       fallbackElapsed: false,
-      met: false
+      met: false,
+      charactersReady: !(Number(anime.malId || anime.idMal) > 0 &&
+        typeof window.enrichShikimoriAnime === "function")
     };
     characterVisitFallbackTimer = window.setTimeout(() => {
       if (!characterVisit || characterVisit.anime !== anime ||
@@ -315,7 +475,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (depth > 2 || data === null || data === undefined) return "";
     if (typeof data === "string") {
       const message = data.trim();
-      if (message === "kodik_player_play" || message === "kodik_player_current_episode") {
+      if (message === "kodik_player_play" ||
+          message === "kodik_player_current_episode" ||
+          message === "kodik_player_time_update") {
         return message;
       }
       try {
@@ -342,11 +504,58 @@ document.addEventListener("DOMContentLoaded", () => {
       data.eventType
     ];
     for (const candidate of candidates) {
-      if (candidate === "kodik_player_play" || candidate === "kodik_player_current_episode") {
+      if (candidate === "kodik_player_play" ||
+          candidate === "kodik_player_current_episode" ||
+          candidate === "kodik_player_time_update") {
         return candidate;
       }
     }
-    return getKodikMessageType(data.data, depth + 1);
+    return getKodikMessageType(data.data || data.value || data.payload, depth + 1);
+  }
+
+  function parseKodikNumber(value, isTime) {
+    if (typeof value === "number") return Number.isFinite(value) ? value : null;
+    if (typeof value !== "string") return null;
+    const text = value.trim();
+    if (!text) return null;
+    if (isTime && /^\d+(?::\d{1,2}){1,2}$/.test(text)) {
+      return text.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0);
+    }
+    const match = text.match(/\d+(?:\.\d+)?/);
+    return match ? Number(match[0]) : null;
+  }
+
+  function getKodikMessageNumber(data, keys, isTime, depth) {
+    if (depth > 5 || data === null || data === undefined) return null;
+    if (typeof data === "string") {
+      try {
+        return getKodikMessageNumber(JSON.parse(data), keys, isTime, depth + 1);
+      } catch (error) {
+        return parseKodikNumber(data, isTime);
+      }
+    }
+    if (typeof data === "number") return parseKodikNumber(data, isTime);
+    if (Array.isArray(data)) {
+      for (const value of data) {
+        const result = getKodikMessageNumber(value, keys, isTime, depth + 1);
+        if (result !== null) return result;
+      }
+      return null;
+    }
+    if (typeof data !== "object") return null;
+    for (const key of keys) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        const result = getKodikMessageNumber(data[key], keys, isTime, depth + 1);
+        if (result !== null) return result;
+      }
+    }
+    for (const key of ["value", "data", "payload", "detail", "result"]) {
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        const result = getKodikMessageNumber(data[key], keys, isTime, depth + 1);
+        if (result !== null) return result;
+      }
+    }
+    return null;
   }
 
   window.addEventListener("message", event => {
@@ -361,6 +570,11 @@ document.addEventListener("DOMContentLoaded", () => {
         !modalPlayer || typeof modalPlayer.__getMode !== "function" ||
         modalPlayer.__getMode() !== "kodik") return;
     const messageType = getKodikMessageType(event.data, 0);
+    if (typeof modalPlayer.__handleKodikMessage === "function" &&
+        (messageType === "kodik_player_time_update" ||
+          messageType === "kodik_player_current_episode")) {
+      modalPlayer.__handleKodikMessage(messageType, event.data);
+    }
     if (messageType !== "kodik_player_play" && messageType !== "kodik_player_current_episode") return;
     if (!characterVisit || characterVisit.anime !== activeModalAnime) return;
     characterVisit.playerTriggered = true;
@@ -495,6 +709,11 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       if (relatedInfo) {
         anime.anilistId = relatedInfo.anilistId || null;
+        if (relatedInfo.russian || relatedInfo.titleRussian) {
+          anime.russian = relatedInfo.russian || relatedInfo.titleRussian;
+          anime.titleRussian = anime.russian;
+          anime.title = anime.russian;
+        }
         anime.bannerImage = anime.bannerImage || relatedInfo.bannerImage || null;
         anime.trailerUrl = anime.trailerUrl || relatedInfo.trailerUrl || null;
         anime.trailerEmbedUrl = anime.trailerEmbedUrl || relatedInfo.trailerEmbedUrl || null;
@@ -503,6 +722,7 @@ document.addEventListener("DOMContentLoaded", () => {
           anime.synopsis = relatedInfo.synopsis || anime.synopsis;
         }
         if (!anime.score) anime.score = relatedInfo.score || 0;
+        if (!anime.duration) anime.duration = relatedInfo.duration || null;
         if (!hasRelations) anime.relations = Array.isArray(relatedInfo.relations) ? relatedInfo.relations : [];
         if (!hasCharacters) anime.characters = Array.isArray(relatedInfo.characters) ? relatedInfo.characters : [];
         if (!hasStudios) anime.studios = Array.isArray(relatedInfo.studios) ? relatedInfo.studios : [];
@@ -677,6 +897,7 @@ document.addEventListener("DOMContentLoaded", () => {
     onlineVideo.controls = true;
     onlineVideo.playsInline = true;
     onlineVideo.hidden = true;
+    onlineVideo.setAttribute("controlslist", "nofullscreen");
     onlineVideo.poster = anime.image || "";
     onlineVideo.setAttribute("aria-label", `Онлайн-плеер: ${anime.title}`);
 
@@ -694,19 +915,44 @@ document.addEventListener("DOMContentLoaded", () => {
     cinemaLabel.textContent = "Выключить свет";
     cinemaButton.appendChild(cinemaLabel);
 
+    const fullscreenButton = document.createElement("button");
+    fullscreenButton.type = "button";
+    fullscreenButton.className = "player-fullscreen-btn";
+    fullscreenButton.setAttribute("aria-label", "Полноэкранный режим плеера");
+    fullscreenButton.title = "Полноэкранный режим";
+    fullscreenButton.appendChild(makePlayerIcon([
+      "M4 9V4h5",
+      "M15 4h5v5",
+      "M20 15v5h-5",
+      "M9 20H4v-5"
+    ]));
+    fullscreenButton.addEventListener("click", () => {
+      if (document.fullscreenElement && player.contains(document.fullscreenElement)) {
+        document.exitFullscreen().catch(error => {
+          console.warn("[Player] Could not exit fullscreen:", error.message);
+        });
+      } else if (typeof player.requestFullscreen === "function") {
+        player.requestFullscreen().catch(error => {
+          console.warn("[Player] Could not enter fullscreen:", error.message);
+        });
+      }
+    });
     const skipButton = document.createElement("button");
     skipButton.type = "button";
-    skipButton.className = "player-overlay-btn player-skip-btn watch-player-button";
-    skipButton.hidden = true;
+    skipButton.className = "player-skip-btn watch-player-button";
     skipButton.append(makePlayerIcon(["M5 5v14l11-7z", "M19 5v14"]), document.createTextNode("Пропустить опенинг +85с"));
 
     const nextButton = document.createElement("button");
     nextButton.type = "button";
-    nextButton.className = "player-overlay-btn player-next-btn watch-player-button";
-    nextButton.hidden = true;
-    nextButton.append(makePlayerIcon(["M5 5v14l11-7z", "M19 5v14"]), document.createTextNode("Следующая серия"));
+    nextButton.className = "player-next-btn watch-player-button";
+    nextButton.append(makePlayerIcon(["M5 5v14l11-7z", "M19 5v14"]), document.createTextNode("Следующая серия →"));
 
-    onlineStage.append(onlineVideo, cinemaButton, skipButton, nextButton);
+    const quickControls = document.createElement("div");
+    quickControls.className = "watch-quick-controls";
+    quickControls.setAttribute("role", "group");
+    quickControls.setAttribute("aria-label", "Быстрое управление сериями");
+    quickControls.append(skipButton, nextButton);
+    onlineStage.append(onlineVideo, cinemaButton, fullscreenButton);
 
     const onlineEpisodeRangeTabs = document.createElement("div");
     onlineEpisodeRangeTabs.className = "episode-range-tabs online-episode-range-tabs";
@@ -725,7 +971,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const placeholder = document.createElement("p");
         placeholder.className = "modal-video-placeholder";
         placeholder.textContent = anime.trailerUrl
-          ? "Встроенный трейлер недоступен. Его можно открыть на YouTube по ссылке выше."
+          ? "Встроенный трейлер недоступен. Откройте трейлер по ссылке выше."
           : "Для этого аниме трейлер не найден.";
         frameBox.appendChild(placeholder);
         return;
@@ -747,7 +993,7 @@ document.addEventListener("DOMContentLoaded", () => {
     kodikMissingIdPanel.className = "online-empty-state kodik-missing-id";
     kodikMissingIdPanel.hidden = true;
     const kodikMissingIdMessage = document.createElement("p");
-    kodikMissingIdMessage.textContent = "ID тайтла не найден. Выберите другой источник.";
+    kodikMissingIdMessage.textContent = "Идентификатор тайтла не найден. Выберите другой источник.";
     const kodikMissingIdActions = document.createElement("div");
     kodikMissingIdActions.className = "online-empty-actions";
     const kodikFallbackOnline = document.createElement("button");
@@ -767,19 +1013,30 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!Number.isSafeInteger(malId) || malId <= 0) {
         kodikFrameBox.hidden = true;
         kodikMissingIdPanel.hidden = false;
+        updateQuickControls();
         return;
       }
 
       kodikFrameBox.hidden = false;
       kodikMissingIdPanel.hidden = true;
       const frame = document.createElement("iframe");
-      frame.src = `https://kodikplayer.com/find-player?shikimoriID=${encodeURIComponent(String(malId))}`;
+      const playerUrl = new URL("https://kodikplayer.com/find-player");
+      playerUrl.searchParams.set("shikimoriID", String(malId));
+      if (currentKodikEpisode > 1) {
+        playerUrl.searchParams.set("episode", String(currentKodikEpisode));
+      }
+      frame.src = playerUrl.href;
       frame.title = `Kodik: ${anime.title}`;
       frame.setAttribute("frameborder", "0");
       frame.setAttribute("allowfullscreen", "");
       frame.setAttribute("allow", "autoplay *; fullscreen *");
       frame.setAttribute("referrerpolicy", "no-referrer");
       kodikFrameBox.replaceChildren(frame);
+      currentKodikTime = 0;
+      playerCurrentEpisode.textContent = currentKodikEpisode > 1
+        ? `${anime.title} · ${currentKodikEpisode} серия`
+        : anime.title;
+      updateQuickControls();
     }
 
     let releaseEpisodes = [];
@@ -791,7 +1048,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const rangeSize = 60;
     let pendingResume = null;
     let lastSavedAt = 0;
+    let currentKodikEpisode = 1;
+    let currentKodikTime = 0;
+    let openingWatchedEpisode = null;
+    let openingMaxWatchedSeconds = 0;
+    let lastUnravelToastAt = 0;
     let nightWatchRecorded = Boolean(animeStorage.getMeta().nightWatch);
+
+    const animeNames = [anime.title, anime.titleEn, anime.titleRomaji]
+      .map(normalizePlayerTitle)
+      .filter(Boolean);
+    const isTokyoGhoulFirstSeason = Number(anime.malId) === 22319 ||
+      (animeNames.some(name => name === "tokyo ghoul" || name === "токийский гуль") &&
+        (!anime.seasonNumber || Number(anime.seasonNumber) === 1));
 
     function formatTimeLabel(totalSeconds) {
       const seconds = Math.max(0, Math.round(totalSeconds || 0));
@@ -799,6 +1068,145 @@ document.addEventListener("DOMContentLoaded", () => {
       const rest = seconds % 60;
       return `${minutes}:${String(rest).padStart(2, "0")}`;
     }
+
+    function showUnravelToast() {
+      const now = Date.now();
+      if (now - lastUnravelToastAt < 1200) return;
+      lastUnravelToastAt = now;
+      document.dispatchEvent(new CustomEvent("animehub:notification", {
+        detail: { message: "Ошихитэё... Unravel пропускать нельзя!" }
+      }));
+    }
+
+    function setSkipButtonAppearance() {
+      skipButton.replaceChildren();
+      if (isTokyoGhoulFirstSeason) {
+        skipButton.classList.add("unravel-opening-locked");
+        skipButton.setAttribute("aria-label", "Unravel пропускать запрещено");
+        skipButton.append(
+          makePlayerIcon(["M6 10V7a6 6 0 0 1 12 0v3", "M5 10h14v11H5z", "M12 14v3"]),
+          document.createTextNode("Unravel пропускать запрещено")
+        );
+        return;
+      }
+      skipButton.classList.remove("unravel-opening-locked", "unravel-shake");
+      skipButton.setAttribute("aria-label", "Пропустить опенинг (+85 секунд)");
+      skipButton.append(
+        makePlayerIcon(["M5 5v14l11-7z", "M19 5v14"]),
+        document.createTextNode("Пропустить опенинг (+85с)")
+      );
+    }
+
+    function getEpisodeOpeningEnd() {
+      if (!activeEpisode) return null;
+      const opening = activeEpisode.opening;
+      const value = activeEpisode.openingEndSeconds ||
+        activeEpisode.openingEnd ||
+        activeEpisode.opening_end ||
+        (opening && (opening.endSeconds || opening.end));
+      const seconds = Number(value);
+      return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+    }
+
+    function updateQuickControls() {
+      const hasMalId = Number.isSafeInteger(Number(anime.malId)) && Number(anime.malId) > 0;
+      const onlineReady = Boolean(currentRelease && activeEpisode && releaseEpisodes.length);
+      quickControls.hidden = currentMode === "trailer" ||
+        (currentMode === "online" && !onlineReady) ||
+        (currentMode === "kodik" && !hasMalId);
+
+      const onlineCanSeek = Number.isFinite(onlineVideo.duration) && onlineVideo.duration > 0;
+      skipButton.disabled = !isTokyoGhoulFirstSeason && (
+        currentMode === "online" ? !onlineCanSeek : currentMode !== "kodik" || !hasMalId
+      );
+      if (currentMode === "online") {
+        const index = releaseEpisodes.indexOf(activeEpisode);
+        nextButton.disabled = index < 0 || index >= releaseEpisodes.length - 1;
+      } else if (currentMode === "kodik") {
+        nextButton.disabled = !hasMalId ||
+          (Number(anime.episodes) > 0 && currentKodikEpisode >= Number(anime.episodes));
+      } else {
+        nextButton.disabled = true;
+      }
+    }
+
+    function moveQuickControls() {
+      if (currentMode === "online") {
+        onlinePanel.insertBefore(quickControls, onlineEpisodeRangeTabs);
+      } else if (currentMode === "kodik") {
+        kodikPanel.appendChild(quickControls);
+      }
+      updateQuickControls();
+    }
+
+    player.__handleKodikMessage = (messageType, data) => {
+      if (messageType === "kodik_player_time_update") {
+        const time = getKodikMessageNumber(
+          data,
+          ["currentTime", "current_time", "time", "seconds", "position"],
+          true,
+          0
+        );
+        if (time !== null && time >= 0) currentKodikTime = time;
+      } else if (messageType === "kodik_player_current_episode") {
+        const episode = getKodikMessageNumber(
+          data,
+          ["currentEpisode", "current_episode", "episodeNumber", "episode_number", "episode", "number"],
+          false,
+          0
+        );
+        if (episode !== null && episode >= 1) {
+          currentKodikEpisode = Math.floor(episode);
+          currentKodikTime = 0;
+          playerCurrentEpisode.textContent = `${anime.title} · ${currentKodikEpisode} серия`;
+        }
+      }
+      updateQuickControls();
+    };
+
+    function skipOpening() {
+      if (isTokyoGhoulFirstSeason) {
+        skipButton.classList.remove("unravel-shake");
+        void skipButton.offsetWidth;
+        skipButton.classList.add("unravel-shake");
+        showUnravelToast();
+        return;
+      }
+      if (currentMode === "online" && activeEpisode) {
+        const currentTime = onlineVideo.currentTime || 0;
+        const openingEnd = getEpisodeOpeningEnd();
+        const target = openingEnd && openingEnd > currentTime
+          ? openingEnd
+          : currentTime + 85;
+        const duration = onlineVideo.duration;
+        onlineVideo.currentTime = Number.isFinite(duration) && duration > 0
+          ? Math.min(Math.max(0, duration - 0.1), target)
+          : target;
+        return;
+      }
+      if (currentMode === "kodik") {
+        const frame = kodikFrameBox.querySelector("iframe");
+        if (!frame || !frame.contentWindow) return;
+        frame.contentWindow.postMessage({
+          key: "kodik_player_api",
+          value: { method: "seek", seconds: currentKodikTime + 85 }
+        }, "*");
+      }
+    }
+
+    function nextKodikEpisode() {
+      const malId = Number(anime.malId);
+      if (!Number.isSafeInteger(malId) || malId <= 0) return false;
+      const next = currentKodikEpisode + 1;
+      const total = Number(anime.episodes);
+      if (total > 0 && next > total) return false;
+      currentKodikEpisode = next;
+      renderKodikPlayer();
+      updateQuickControls();
+      return true;
+    }
+
+    setSkipButtonAppearance();
 
     function isCinemaOn() {
       return player.classList.contains("cinema-mode");
@@ -928,21 +1336,26 @@ document.addEventListener("DOMContentLoaded", () => {
         onlineEpisodeGrid.appendChild(button);
       });
       renderOnlineRangeTabs();
+      updateQuickControls();
     }
 
     function updateOverlays() {
-      const duration = onlineVideo.duration;
-      const current = onlineVideo.currentTime;
-      const hasDuration = Number.isFinite(duration) && duration > 0;
-      skipButton.hidden = !hasDuration || current > 180;
-      const isLast = activeEpisode && currentRelease &&
-        activeEpisode.episode >= releaseEpisodes[releaseEpisodes.length - 1].episode;
-      nextButton.hidden = !hasDuration || isLast || (duration - current) > 90;
+      updateQuickControls();
     }
 
     function playEpisode(episode, resumeFrom) {
       if (!currentRelease || !episode) return;
       stopOnlineStream();
+      if (openingWatchedEpisode !== episode.episode) {
+        openingWatchedEpisode = episode.episode;
+        openingMaxWatchedSeconds = 0;
+      }
+      if (isTokyoGhoulFirstSeason && typeof resumeFrom === "number") {
+        openingMaxWatchedSeconds = Math.max(
+          openingMaxWatchedSeconds,
+          Math.min(90, Math.max(0, resumeFrom))
+        );
+      }
       playerCurrentEpisode.textContent = `${anime.title} · ${episode.episode} серия`;
       const quality = qualitySelect.value;
       const source = episode.hls[quality] || episode.hls.fhd || episode.hls.hd || episode.hls.sd;
@@ -991,7 +1404,7 @@ document.addEventListener("DOMContentLoaded", () => {
         onlineVideo.addEventListener("loadedmetadata", tryPlay, { once: true });
         onlineMessage.textContent = `${episode.episode} серия · ${qualitySelect.selectedOptions[0].textContent}`;
       } else {
-        onlineMessage.textContent = "В этом браузере не поддерживается воспроизведение HLS.";
+        onlineMessage.textContent = "В этом браузере не поддерживается воспроизведение видеопотока.";
       }
     }
 
@@ -1040,6 +1453,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (releaseEpisodes.length) {
         activeEpisode = startEpisode;
         renderOnlineEpisodes();
+        updateQuickControls();
         if (currentMode === "online") {
           playEpisode(startEpisode, pendingResume ? pendingResume.time : 0);
         }
@@ -1073,13 +1487,14 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       if (mode !== "kodik") kodikFrameBox.replaceChildren();
       if (mode === "kodik") renderKodikPlayer();
+      moveQuickControls();
     }
 
     function nextEpisode() {
-      if (!activeEpisode || !releaseEpisodes.length) return;
+      if (!activeEpisode || !releaseEpisodes.length) return false;
       const index = releaseEpisodes.indexOf(activeEpisode);
       const upcoming = releaseEpisodes[index + 1];
-      if (!upcoming) return;
+      if (!upcoming) return false;
       persistProgress(true);
       activeEpisode = upcoming;
       const newIndex = releaseEpisodes.indexOf(upcoming);
@@ -1089,6 +1504,8 @@ document.addEventListener("DOMContentLoaded", () => {
       trackStreamEpisode(upcoming.episode);
       playEpisode(upcoming);
       renderOnlineEpisodes();
+      updateQuickControls();
+      return true;
     }
 
     function showNoRelease() {
@@ -1106,6 +1523,7 @@ document.addEventListener("DOMContentLoaded", () => {
       onlineVideo.hidden = true;
       onlineEpisodeGrid.hidden = true;
       onlineEpisodeRangeTabs.hidden = true;
+      updateQuickControls();
     }
 
     onlineTab.addEventListener("click", () => selectPlayerMode("online"));
@@ -1122,14 +1540,20 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
     cinemaButton.addEventListener("click", () => setCinema(!isCinemaOn()));
-    nextButton.addEventListener("click", nextEpisode);
-    skipButton.addEventListener("click", () => {
-      if (!Number.isFinite(onlineVideo.duration)) return;
-      onlineVideo.currentTime = Math.min(onlineVideo.duration - 1, onlineVideo.currentTime + 85);
-      updateOverlays();
+    nextButton.addEventListener("click", () => {
+      if (currentMode === "online") nextEpisode();
+      else if (currentMode === "kodik") nextKodikEpisode();
     });
+    skipButton.addEventListener("click", skipOpening);
+    skipButton.addEventListener("animationend", () => skipButton.classList.remove("unravel-shake"));
 
     onlineVideo.addEventListener("timeupdate", () => {
+      if (isTokyoGhoulFirstSeason) {
+        openingMaxWatchedSeconds = Math.max(
+          openingMaxWatchedSeconds,
+          Math.min(90, onlineVideo.currentTime)
+        );
+      }
       updateOverlays();
       const currentHour = new Date().getHours();
       if (!nightWatchRecorded && (currentHour >= 22 || currentHour < 5)) {
@@ -1138,6 +1562,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       persistProgress(false);
     });
+    onlineVideo.addEventListener("seeking", () => {
+      if (!isTokyoGhoulFirstSeason || openingMaxWatchedSeconds >= 90) return;
+      if (onlineVideo.currentTime > openingMaxWatchedSeconds) {
+        onlineVideo.currentTime = openingMaxWatchedSeconds;
+        showUnravelToast();
+      }
+    });
     onlineVideo.addEventListener("durationchange", updateOverlays);
     onlineVideo.addEventListener("loadedmetadata", updateOverlays);
     onlineVideo.addEventListener("pause", () => persistProgress(true));
@@ -1145,7 +1576,11 @@ document.addEventListener("DOMContentLoaded", () => {
       if (activeEpisode && releaseEpisodes.length) {
         const index = releaseEpisodes.indexOf(activeEpisode);
         if (index !== -1 && index < releaseEpisodes.length - 1) {
-          nextEpisode();
+          if (nextEpisode()) {
+            document.dispatchEvent(new CustomEvent("animehub:notification", {
+              detail: { message: "Следующая серия уже началась." }
+            }));
+          }
           return;
         }
       }
@@ -1174,9 +1609,13 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (event.key === "f" || event.key === "F") {
         event.preventDefault();
         if (document.fullscreenElement) {
-          document.exitFullscreen().catch(() => {});
+          document.exitFullscreen().catch(error => {
+            console.warn("[Player] Could not exit fullscreen:", error.message);
+          });
         } else if (player.requestFullscreen) {
-          player.requestFullscreen().catch(() => {});
+          player.requestFullscreen().catch(error => {
+            console.warn("[Player] Could not enter fullscreen:", error.message);
+          });
         }
       } else if (event.key === "Escape" && isCinemaOn()) {
         event.preventDefault();
@@ -1197,10 +1636,12 @@ document.addEventListener("DOMContentLoaded", () => {
       noReleasePanel,
       qualityLabel,
       onlineStage,
+      quickControls,
       onlineEpisodeRangeTabs,
       onlineEpisodeGrid
     );
     kodikPanel.append(kodikFrameBox, kodikMissingIdPanel);
+    if (currentMode === "kodik") kodikPanel.appendChild(quickControls);
     player.append(playerTopbar, onlinePanel, kodikPanel, trailerPanel);
     renderKodikPlayer();
     if (initialMode === "online" || initialMode === "trailer") {
@@ -1287,6 +1728,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function openModal(anime, options) {
     if (!modalBackdrop || !modalBody) return;
+    if (typeof window.applyCachedRussianTitle === "function") {
+      window.applyCachedRussianTitle(anime);
+    }
+    if (typeof window.applyCachedShikimoriAnime === "function") {
+      window.applyCachedShikimoriAnime(anime);
+    }
     stopModalMedia();
     activeModalAnime = anime;
     startCharacterVisit(anime);
@@ -1325,14 +1772,23 @@ document.addEventListener("DOMContentLoaded", () => {
     genres.className = "watch-genres";
     const synopsis = document.createElement("p");
     synopsis.className = "watch-synopsis";
+    let shikimoriLookupComplete = false;
     const renderWatchMetadata = () => {
       meta.replaceChildren();
       const studio = Array.isArray(anime.studios) ? anime.studios[0] : "";
+      const formatLabel = typeof window.getAnimeFormatLabel === "function"
+        ? window.getAnimeFormatLabel(anime)
+        : anime.type;
+      const statusLabel = typeof window.getAnimeStatusLabel === "function"
+        ? window.getAnimeStatusLabel(anime.status)
+        : anime.status;
       [
         [anime.score ? `★ ${Number(anime.score).toFixed(1)}` : "", "rating"],
         [anime.year, "year"],
-        [anime.type, "format"],
-        [anime.status, "status"],
+        [anime.seasonLabel, "season"],
+        [formatLabel, "format"],
+        [formatAnimeRuntime(anime), "runtime"],
+        [statusLabel, "status"],
         [studio, "studio"]
       ].filter(item => item[0]).forEach(item => {
         const badge = document.createElement("span");
@@ -1344,10 +1800,16 @@ document.addEventListener("DOMContentLoaded", () => {
       (Array.isArray(anime.genres) ? anime.genres : []).forEach(genre => {
         const tag = document.createElement("span");
         tag.className = "watch-genre";
-        tag.textContent = genre;
+        tag.textContent = typeof window.getAnimeGenreLabel === "function"
+          ? window.getAnimeGenreLabel(genre)
+          : genre;
         genres.appendChild(tag);
       });
-      synopsis.textContent = anime.synopsis || "Описание отсутствует.";
+      synopsis.textContent = anime.synopsisRussian || (
+        !shikimoriLookupComplete && Number(anime.malId || anime.idMal) > 0
+          ? "Загружаем русское описание…"
+          : anime.synopsis || "Описание отсутствует."
+      );
     };
     renderWatchMetadata();
 
@@ -1381,14 +1843,32 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const externalLinks = document.createElement("div");
     externalLinks.className = "watch-external-links";
-    const trailerLink = makeExternalLink(anime.trailerUrl, "YouTube");
-    const malLink = makeExternalLink(anime.malUrl, "Открыть на MAL");
+    const trailerLink = makeExternalLink(anime.trailerUrl, "Смотреть трейлер");
+    const malLink = makeExternalLink(anime.malUrl, "Открыть страницу рейтинга");
     if (trailerLink) externalLinks.appendChild(trailerLink);
     if (malLink) externalLinks.appendChild(malLink);
 
     const seasons = createSeasonsSection(anime);
     const characters = createCharactersSection(anime);
-    const relatedInfoPromise = enrichAnimeRelations(anime);
+    const relatedInfoPromise = Promise.all([
+      enrichAnimeRelations(anime),
+      typeof window.enrichShikimoriAnime === "function"
+        ? window.enrichShikimoriAnime(anime)
+        : Promise.resolve(anime)
+    ]).then(async () => {
+      if (typeof window.enrichShikimoriAnime === "function") {
+        await window.enrichShikimoriAnime(anime);
+      }
+      if (typeof window.enrichRussianTitles === "function") {
+        await window.enrichRussianTitles([anime]);
+      }
+      shikimoriLookupComplete = true;
+      if (characterVisit && characterVisit.anime === anime) {
+        characterVisit.charactersReady = true;
+      }
+      rememberLocalizedMetCharacterNames(anime);
+      return anime;
+    });
     Promise.resolve(relatedInfoPromise).then(() =>
       typeof window.getFranchiseSeasons === "function"
         ? window.getFranchiseSeasons(anime)
@@ -1399,8 +1879,16 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     relatedInfoPromise.then(() => {
       if (activeModalAnime === anime) {
+        title.textContent = anime.title;
+        poster.alt = `Постер: ${anime.title}`;
+        modal.setAttribute("aria-label", `Просмотр: ${anime.title}`);
+        const currentEpisode = modalPlayer && modalPlayer.querySelector(".watch-player-current");
+        if (currentEpisode && !/·\s*\d+\s+серия$/.test(currentEpisode.textContent)) {
+          currentEpisode.textContent = anime.title;
+        }
         renderWatchMetadata();
         characters.update();
+        renderMetCharactersCollection();
         if (characterVisit && characterVisit.anime === anime &&
             (characterVisit.playerTriggered || characterVisit.fallbackElapsed)) {
           tryMeetCharacterForVisit();
@@ -1474,6 +1962,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function makeCard(anime) {
+    if (typeof window.applyCachedRussianTitle === "function") {
+      window.applyCachedRussianTitle(anime);
+    }
+    if (typeof window.applyCachedShikimoriAnime === "function") {
+      window.applyCachedShikimoriAnime(anime);
+    }
     const displayTitle = getCardDisplayTitle(anime);
     const card = document.createElement("div");
     card.className = "card";
@@ -1541,9 +2035,12 @@ document.addEventListener("DOMContentLoaded", () => {
     posterTitle.textContent = displayTitle;
     const posterMeta = document.createElement("div");
     posterMeta.className = "poster-meta";
+    const formatLabel = typeof window.getAnimeFormatLabel === "function"
+      ? window.getAnimeFormatLabel(anime)
+      : anime.type;
     const episodeLabel = isMovie(anime)
       ? "Фильм"
-      : (anime.episodes ? `${anime.episodes} сер.` : "Сериал");
+      : (anime.episodes ? `${anime.episodes} сер.` : formatLabel || "Сериал");
     posterMeta.textContent = [anime.year || "Год неизвестен", episodeLabel].join(" · ");
     posterCopy.append(posterTitle, posterMeta);
     poster.append(rating, playIndicator, posterCopy);
@@ -1616,9 +2113,13 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderNewsTicker(items) {
     if (!newsTicker || !newsTickerBody) return;
     const titles = Array.isArray(items) ? items : [];
-    tickerAnime = titles.find(anime =>
-      anime && anime.status === "Выходит" && Number(anime.latestEpisode) > 0
-    ) || titles.find(anime => anime && anime.status === "Выходит") || null;
+    const isOngoing = anime => anime && (
+      typeof window.getAnimeStatusLabel !== "function"
+        ? anime.status === "Выходит" || anime.status === "Онгоинг"
+        : window.getAnimeStatusLabel(anime.status) === "Онгоинг"
+    );
+    tickerAnime = titles.find(anime => isOngoing(anime) && Number(anime.latestEpisode) > 0) ||
+      titles.find(isOngoing) || null;
     if (!tickerAnime) {
       newsTicker.hidden = true;
       return;
@@ -1634,12 +2135,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function findAnimeForProgress(progress) {
     const savedEntry = animeStorage.getAnime(progress.id);
-    if (savedEntry) return savedEntry.anime;
+    if (savedEntry) {
+      if (typeof window.applyCachedRussianTitle === "function") {
+        window.applyCachedRussianTitle(savedEntry.anime);
+      }
+      return savedEntry.anime;
+    }
     const knownAnime = catalogData.concat(window.FALLBACK_ANIME || []).find(anime =>
       String(anime.id) === String(progress.id) ||
       String(anime.malId || "") === String(progress.id)
     );
-    if (knownAnime) return knownAnime;
+    if (knownAnime) {
+      if (typeof window.applyCachedRussianTitle === "function") {
+        window.applyCachedRussianTitle(knownAnime);
+      }
+      return knownAnime;
+    }
     return {
       id: progress.id,
       malId: Number(progress.id) || null,
@@ -1767,8 +2278,7 @@ document.addEventListener("DOMContentLoaded", () => {
       activeFilters.push({ key: "query", label: `Поиск: ${catalogState.query}` });
     }
     if (catalogState.genreId) {
-      const option = catalogGenre.options[catalogGenre.selectedIndex];
-      activeFilters.push({ key: "genreId", label: `Жанр: ${option.textContent}` });
+      activeFilters.push({ key: "genreId", label: `Жанр: ${getCustomSelectLabel("catalog-genre")}` });
     }
     if (catalogState.status) {
       activeFilters.push({ key: "status", label: `Статус: ${catalogState.status}` });
@@ -1794,9 +2304,9 @@ document.addEventListener("DOMContentLoaded", () => {
           heroSearch.value = "";
           catalogSearch.value = "";
         }
-        if (filter.key === "genreId") catalogGenre.value = "";
+        if (filter.key === "genreId") setCustomSelectValue("catalog-genre", "", false);
         if (filter.key === "status") catalogStatus.value = "";
-        catalogSort.value = catalogState.sort;
+        setCustomSelectValue("catalog-sort", catalogState.sort, false);
         renderFilterChips();
         scheduleCatalogSearch();
       });
@@ -1836,7 +2346,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const genreName = window.JIKAN_GENRE_NAMES_BY_ID[catalogState.genreId];
     return filterBaseAnimeCollection(data).filter(anime =>
       (!genreName || (Array.isArray(anime.genres) && anime.genres.includes(genreName))) &&
-      (!catalogState.status || anime.status === catalogState.status)
+      (!catalogState.status || (
+        typeof window.getAnimeStatusLabel !== "function"
+          ? anime.status === catalogState.status
+          : window.getAnimeStatusLabel(anime.status) ===
+            window.getAnimeStatusLabel(catalogState.status)
+      ))
     );
   }
 
@@ -2007,9 +2522,9 @@ document.addEventListener("DOMContentLoaded", () => {
     catalogState.sort = "score";
     heroSearch.value = "";
     catalogSearch.value = "";
-    catalogGenre.value = "";
+    setCustomSelectValue("catalog-genre", "", false);
     catalogStatus.value = "";
-    catalogSort.value = "score";
+    setCustomSelectValue("catalog-sort", "score", false);
     renderFilterChips();
     scheduleCatalogSearch();
   }
@@ -2182,6 +2697,9 @@ document.addEventListener("DOMContentLoaded", () => {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     myListGrid.replaceChildren();
     visible.forEach(entry => {
+      if (typeof window.applyCachedRussianTitle === "function") {
+        window.applyCachedRussianTitle(entry.anime);
+      }
       const card = makeCard(entry.anime);
       card.classList.add("list-card");
       const cardInfo = card.querySelector(".card-info");
@@ -2210,7 +2728,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function isMovie(anime) {
-    return anime && (anime.type === "Фильм" || anime.type === "Movie");
+    return anime && (anime.type === "Фильм" || anime.type === "Movie" || anime.format === "MOVIE");
   }
 
   function getProfileMetrics(state) {
@@ -2311,29 +2829,72 @@ document.addEventListener("DOMContentLoaded", () => {
     return `${minutes} мин`;
   }
 
-  function showAchievementToast(achievement) {
-    if (!toastRegion) return;
+  function formatAnimeRuntime(anime) {
+    if (isMovie(anime)) {
+      const minutes = Number(anime.duration);
+      if (!Number.isFinite(minutes) || minutes <= 0) return "";
+      const totalMinutes = Math.round(minutes);
+      const hours = Math.floor(totalMinutes / 60);
+      const remainingMinutes = totalMinutes % 60;
+      if (hours && remainingMinutes) return `${hours} ч ${remainingMinutes} мин`;
+      if (hours) return `${hours} ч`;
+      return `${remainingMinutes} мин`;
+    }
+    const episodeMinutes = Number(anime.duration);
+    const minutes = Number.isFinite(episodeMinutes) && episodeMinutes > 0
+      ? Math.round(episodeMinutes)
+      : 24;
+    return `~${minutes} мин / серия`;
+  }
+
+  function showAchievementToast(earnedAchievements, contextAnime) {
+    const items = (Array.isArray(earnedAchievements) ? earnedAchievements : [earnedAchievements])
+      .filter(Boolean);
+    if (!toastRegion || !items.length) return;
+    const now = Date.now();
+    if (now - lastAchievementToastAt < achievementToastCooldownMs) return;
+    lastAchievementToastAt = now;
     const toast = document.createElement("div");
     toast.className = "toast achievement-toast";
     const icon = document.createElement("span");
     icon.className = "achievement-toast-icon";
-    icon.appendChild(makeAchievementIcon(achievement.icon));
+    const imageUrl = safeHttpUrl(contextAnime && contextAnime.image);
+    if (imageUrl) {
+      const image = document.createElement("img");
+      image.src = imageUrl.href;
+      image.alt = "";
+      image.loading = "lazy";
+      image.onerror = () => {
+        image.replaceWith(makeAchievementIcon(items[0].icon));
+      };
+      icon.appendChild(image);
+    } else {
+      icon.appendChild(makeAchievementIcon(items[0].icon));
+    }
     const text = document.createElement("div");
     text.className = "achievement-toast-copy";
     const heading = document.createElement("strong");
     heading.textContent = "Достижение открыто";
     const name = document.createElement("span");
-    name.textContent = achievement.name;
+    name.textContent = items.map(item => item.name).join(" · ");
     const description = document.createElement("small");
-    description.textContent = achievement.description;
+    description.textContent = items.length === 1
+      ? items[0].description
+      : `Открыто достижений: ${items.length}`;
     text.append(heading, name, description);
     toast.append(icon, text);
+    toastRegion.classList.add("toast-region-rewards");
     toastRegion.appendChild(toast);
-    window.setTimeout(() => toast.classList.add("toast-leaving"), 3700);
-    window.setTimeout(() => toast.remove(), 4000);
+    window.setTimeout(() => toast.classList.add("toast-leaving"), 4100);
+    window.setTimeout(() => {
+      toast.remove();
+      if (!toastRegion.querySelector(".achievement-toast, .character-met-toast")) {
+        toastRegion.classList.remove("toast-region-rewards");
+      }
+    }, 4500);
   }
 
-  function syncAchievements(silent) {
+  function syncAchievements(silent, contextAnime) {
     if (syncingAchievements) return;
     const state = animeStorage.getState();
     const metrics = getProfileMetrics(state);
@@ -2353,11 +2914,34 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (!silent) {
-      savedIds.forEach(id => {
-        const achievement = achievements.find(item => item.id === id);
-        if (achievement) showAchievementToast(achievement);
-      });
+      const earned = savedIds.map(id => achievements.find(item => item.id === id)).filter(Boolean);
+      showAchievementToast(earned, contextAnime);
     }
+  }
+
+  function getAchievementAction(previousState, nextState) {
+    if (!previousState || !nextState) return { occurred: false, anime: null };
+    const previousList = previousState.list || {};
+    const nextList = nextState.list || {};
+    const keys = new Set(Object.keys(previousList).concat(Object.keys(nextList)));
+    for (const key of keys) {
+      const before = previousList[key];
+      const after = nextList[key];
+      if (!before && after) return { occurred: true, anime: after.anime || null };
+      if (!before || !after) continue;
+      if (after.watchedEpisodes > before.watchedEpisodes ||
+          after.status !== before.status ||
+          after.userScore !== before.userScore) {
+        return { occurred: true, anime: after.anime || before.anime || null };
+      }
+    }
+    const previousMeta = previousState.meta || {};
+    const nextMeta = nextState.meta || {};
+    const metaAction = nextMeta.usedRoulette === true && previousMeta.usedRoulette !== true ||
+      nextMeta.exportedBackup === true && previousMeta.exportedBackup !== true ||
+      nextMeta.bestStreak > (previousMeta.bestStreak || 0) ||
+      nextMeta.nightWatch === true && previousMeta.nightWatch !== true;
+    return { occurred: metaAction, anime: null };
   }
 
   function getMetCharactersSection() {
@@ -2399,6 +2983,83 @@ document.addEventListener("DOMContentLoaded", () => {
     return { count: count, grid: grid, empty: empty };
   }
 
+  function rememberLocalizedMetCharacterNames(anime) {
+    const characters = Array.isArray(anime && anime.characters) ? anime.characters : [];
+    const titleAliases = [anime && anime.title, anime && anime.titleEn, anime && anime.titleRomaji]
+      .map(normalizePlayerTitle).filter(Boolean);
+    if (!characters.length || !titleAliases.length) return;
+    animeStorage.getMetCharacters().forEach(entry => {
+      if (!titleAliases.includes(normalizePlayerTitle(entry.animeTitle))) return;
+      const savedId = String(entry.id);
+      const matched = characters.find(character =>
+        String(character.id) === savedId ||
+        (Array.isArray(character.aliases) && character.aliases
+          .some(alias => normalizePlayerTitle(alias) === normalizePlayerTitle(entry.name))) ||
+        normalizePlayerTitle(character.titleEn) === normalizePlayerTitle(entry.name)
+      );
+      if (matched && matched.name) {
+        localizedMetCharacterNames[savedId] = matched.name;
+        if (typeof animeStorage.updateMetCharacterLocalization === "function") {
+          const animeTitle = /\p{Script=Cyrillic}/u.test(String(anime.title || ""))
+            ? anime.title
+            : entry.animeTitle;
+          animeStorage.updateMetCharacterLocalization(savedId, matched.name, animeTitle);
+        }
+      }
+    });
+  }
+
+  function localizeSavedMetCharacter(entry) {
+    const requestKey = String(entry && entry.id || "");
+    if (!requestKey || metCharacterLocalizationRequests.has(requestKey) ||
+        /\p{Script=Cyrillic}/u.test(String(entry.name || "")) ||
+        typeof window.enrichShikimoriAnime !== "function") return;
+    const state = animeStorage.getState();
+    const savedAnime = Object.keys(state.list || {}).map(key =>
+      state.list[key] && state.list[key].anime
+    ).filter(Boolean);
+    const candidates = (Array.isArray(catalogData) ? catalogData : [])
+      .concat(Array.isArray(window.FALLBACK_ANIME) ? window.FALLBACK_ANIME : [], savedAnime);
+    const savedTitle = normalizePlayerTitle(entry.animeTitle);
+    const anime = candidates.find(candidate =>
+      [candidate.title, candidate.titleEn, candidate.titleRomaji]
+        .some(title => normalizePlayerTitle(title) === savedTitle)
+    );
+    if (!anime || !Number(anime.malId || anime.idMal)) return;
+
+    metCharacterLocalizationRequests.add(requestKey);
+    const localizedAnime = Object.assign({}, anime, {
+      characters: [{
+        id: entry.id,
+        name: entry.name,
+        image: entry.image
+      }]
+    });
+    window.enrichShikimoriAnime(localizedAnime).then(() => {
+      const localizedCharacter = (Array.isArray(localizedAnime.characters)
+        ? localizedAnime.characters
+        : []).find(character =>
+        String(character.id) === requestKey &&
+        character.name &&
+        character.name !== entry.name
+      );
+      if (!localizedCharacter) return;
+      localizedMetCharacterNames[requestKey] = localizedCharacter.name;
+      const animeTitle = /\p{Script=Cyrillic}/u.test(String(localizedAnime.title || ""))
+        ? localizedAnime.title
+        : entry.animeTitle;
+      if (animeStorage.updateMetCharacterLocalization(
+        requestKey,
+        localizedCharacter.name,
+        animeTitle
+      )) {
+        renderMetCharactersCollection();
+      }
+    }).catch(error => {
+      console.warn("[Characters] Could not localize saved character:", error.message);
+    });
+  }
+
   function renderMetCharactersCollection() {
     const section = getMetCharactersSection();
     if (!section) return;
@@ -2406,16 +3067,18 @@ document.addEventListener("DOMContentLoaded", () => {
     section.count.textContent = String(characters.length);
     section.grid.replaceChildren();
     section.empty.hidden = characters.length > 0;
+    characters.forEach(localizeSavedMetCharacter);
     characters.forEach(character => {
+      const displayName = localizedMetCharacterNames[String(character.id)] || character.name;
       const card = document.createElement("article");
       card.className = "met-character-card";
-      const avatar = makeCharacterAvatar(character.image, character.name, "met-character-avatar");
+      const avatar = makeCharacterAvatar(character.image, displayName, "met-character-avatar");
       const copy = document.createElement("div");
       copy.className = "met-character-copy";
       const name = document.createElement("h3");
       name.className = "met-character-name";
-      name.textContent = character.name;
-      name.title = character.name;
+      name.textContent = displayName;
+      name.title = displayName;
       const animeTitle = document.createElement("p");
       animeTitle.className = "met-character-anime";
       animeTitle.textContent = character.animeTitle;
@@ -2447,22 +3110,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (rankBadge) {
       rankBadge.textContent = currentRank.name;
-      rankBadge.title = `${metrics.xp} XP`;
-      rankBadge.setAttribute("aria-label", `Ранг ${currentRank.name}, ${metrics.xp} XP`);
+      rankBadge.title = `${metrics.xp} опыта`;
+      rankBadge.setAttribute("aria-label", `Ранг ${currentRank.name}, ${metrics.xp} опыта`);
     }
     if (rankName) rankName.textContent = currentRank.name;
-    if (xpLabel) xpLabel.textContent = `${metrics.xp} XP`;
+    if (xpLabel) xpLabel.textContent = `${metrics.xp} опыта`;
     if (progress) {
       progress.setAttribute("aria-valuemax", String(progressRange));
       progress.setAttribute("aria-valuenow", String(progressValue));
       progress.setAttribute("aria-valuetext", nextRank
-        ? `${metrics.xp - currentRank.xp} из ${progressRange} XP`
+        ? `${metrics.xp - currentRank.xp} из ${progressRange} опыта`
         : "Максимальный ранг достигнут");
     }
     if (progressFill) progressFill.style.width = `${progressPercent}%`;
     if (rankCaption) {
       rankCaption.textContent = nextRank
-        ? `До ранга «${nextRank.name}»: ${nextRank.xp - metrics.xp} XP`
+        ? `До ранга «${nextRank.name}»: ${nextRank.xp - metrics.xp} опыта`
         : "Максимальный ранг достигнут";
     }
 
@@ -2582,13 +3245,20 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.addEventListener("animehub:storagechange", event => {
+    const nextAchievementState = event.detail && event.detail.list
+      ? event.detail
+      : animeStorage.getState();
+    const achievementAction = event.detail && event.detail.source === "import"
+      ? { occurred: false, anime: null }
+      : getAchievementAction(achievementStateSnapshot, nextAchievementState);
+    achievementStateSnapshot = nextAchievementState;
     refreshCardBadges();
     renderMyList();
     renderContinueWatching();
     syncModalListControls();
     if (modalOnlineEpisodeRenderer) modalOnlineEpisodeRenderer();
     if (!syncingAchievements) {
-      syncAchievements(Boolean(event.detail && event.detail.source === "import"));
+      syncAchievements(!achievementAction.occurred, achievementAction.anime);
     }
     renderProfile();
   });
@@ -2661,7 +3331,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function resetMoodFilters() {
     pickMood.value = "relax";
-    pickGenre.value = "";
+    setCustomSelectValue("pick-genre", "", false);
     pickDuration.value = "";
     pickResults.replaceChildren();
     pickMessage.textContent = "Задайте настроение и нажмите «Подобрать».";
@@ -2722,11 +3392,23 @@ document.addEventListener("DOMContentLoaded", () => {
   renderContinueWatching();
   renderNewsTicker(window.FALLBACK_ANIME);
   syncAchievements(true);
+  achievementStateSnapshot = animeStorage.getState();
   renderProfile();
   setHeroBanner(window.FALLBACK_ANIME[0]);
   renderSkeletons(nowAiringGrid, 12);
   renderSkeletons(popularGrid, 12);
   renderSkeletons(classicsGrid, 12);
+
+  if (typeof window.enrichRussianTitles === "function") {
+    const storedState = animeStorage.getState();
+    const storedAnime = Object.keys(storedState.list).map(key => storedState.list[key].anime);
+    window.enrichRussianTitles((window.FALLBACK_ANIME || []).concat(storedAnime))
+      .then(() => {
+        renderMyList();
+        renderContinueWatching();
+        renderProfile();
+      });
+  }
 
   function fillHomeCollection(items, fallback) {
     return filterBaseAnimeCollection(
@@ -2750,6 +3432,9 @@ document.addEventListener("DOMContentLoaded", () => {
       nowData = fillHomeCollection(feeds[0], window.FALLBACK_ANIME);
       popularData = fillHomeCollection(feeds[1], window.FALLBACK_ANIME);
       classicsData = fillHomeCollection(feeds[2], classicsFallback);
+      if (typeof window.enrichRussianTitles === "function") {
+        await window.enrichRussianTitles(nowData.concat(popularData, classicsData));
+      }
     } catch (error) {
       console.warn("[Anime] Home feed fallback:", error.message);
     }

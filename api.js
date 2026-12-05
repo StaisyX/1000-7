@@ -2,49 +2,119 @@
 
 // Словарь перевода жанров и статусов с английского на русский
 window.JIKAN_TRANSLATIONS = {
-  // Статусы
-  "Currently Airing": "Выходит",
-  "Finished Airing": "Завершено",
-  "Not yet aired": "Анонсировано",
-
-  // Жанры
+  "Currently Airing": "Онгоинг",
+  "Finished Airing": "Вышел",
+  "Not yet aired": "Анонс",
   "Action": "Экшен",
-  "Fantasy": "Фэнтези",
+  "Adventure": "Приключения",
+  "Avant Garde": "Авангард",
+  "Award Winning": "Отмеченный наградами",
+  "Boys Love": "Сёнен-ай",
   "Comedy": "Комедия",
   "Drama": "Драма",
-  "Romance": "Романтика",
-  "Sci-Fi": "Фантастика",
-  "Adventure": "Приключения",
-  "Slice of Life": "Повседневность",
-  "Mystery": "Детектив",
-  "Supernatural": "Сверхъестественное",
-  "Thriller": "Триллер",
-  "Horror": "Хоррор",
-  "Sports": "Спорт",
-  "Mecha": "Меха",
-  "Music": "Музыка",
   "Ecchi": "Этти",
-  "Harem": "Харем",
-  "Isekai": "Исекай",
-  "Psychological": "Психологический",
-  "Super Power": "Супер силы",
-  "Vampire": "Вампиры",
+  "Fantasy": "Фэнтези",
+  "Girls Love": "Юри",
   "Gourmet": "Гурман",
+  "Harem": "Гарем",
+  "Hentai": "Хентай",
   "Historical": "Исторический",
+  "Horror": "Ужасы",
+  "Isekai": "Исекай",
+  "Josei": "Дзёсэй",
+  "Kids": "Для детей",
+  "Love Polygon": "Любовный многоугольник",
+  "Mahou Shoujo": "Махо-сёдзё",
   "Martial Arts": "Боевые искусства",
+  "Mecha": "Меха",
   "Military": "Военное",
+  "Music": "Музыка",
+  "Mystery": "Детектив",
   "Parody": "Пародия",
-  "Police": "Полицейское",
+  "Police": "Полиция",
+  "Psychological": "Психологический",
+  "Reverse Harem": "Обратный гарем",
+  "Romance": "Романтика",
   "Samurai": "Самураи",
   "School": "Школа",
+  "Sci-Fi": "Фантастика",
+  "Seinen": "Сэйнэн",
+  "Shoujo": "Сёдзё",
+  "Shounen": "Сёнэн",
+  "Slice of Life": "Повседневность",
   "Space": "Космос",
-  "Strategy": "Стратегия",
+  "Sports": "Спорт",
+  "Strategy Game": "Стратегия",
+  "Super Power": "Сверхспособности",
   "Supernatural": "Сверхъестественное",
-  "Suspense": "Саспенс"
+  "Survival": "Выживание",
+  "Suspense": "Саспенс",
+  "Thriller": "Триллер",
+  "Vampire": "Вампиры",
+  "Workplace": "Работа"
+};
+
+const ANIME_FORMAT_LABELS = {
+  TV: "Сериал",
+  MOVIE: "Фильм",
+  OVA: "OVA",
+  ONA: "ONA",
+  SPECIAL: "Спешл",
+  TV_SHORT: "Короткометражка"
+};
+
+const ANIME_STATUS_LABELS = {
+  RELEASING: "Онгоинг",
+  FINISHED: "Вышел",
+  NOT_YET_RELEASED: "Анонс",
+  CANCELLED: "Отменён",
+  HIATUS: "На паузе",
+  "Currently Airing": "Онгоинг",
+  "Finished Airing": "Вышел",
+  "Not yet aired": "Анонс",
+  ongoing: "Онгоинг",
+  released: "Вышел",
+  anons: "Анонс",
+  "Выходит": "Онгоинг",
+  "Завершено": "Вышел",
+  "Анонсировано": "Анонс"
+};
+
+const ANIME_SEASON_LABELS = {
+  WINTER: "Зима",
+  SPRING: "Весна",
+  SUMMER: "Лето",
+  FALL: "Осень"
+};
+
+window.getAnimeFormatLabel = function(anime) {
+  const value = typeof anime === "string" ? anime : anime && (anime.format || anime.type);
+  const key = String(value || "").toUpperCase();
+  if (ANIME_FORMAT_LABELS[key]) return ANIME_FORMAT_LABELS[key];
+  if (key === "MOVIE") return ANIME_FORMAT_LABELS.MOVIE;
+  return value === "Фильм" || value === "Сериал" || value === "OVA" ||
+    value === "ONA" || value === "Спешл" || value === "Короткометражка"
+    ? value
+    : ANIME_FORMAT_LABELS.TV;
+};
+
+window.getAnimeStatusLabel = function(value) {
+  return ANIME_STATUS_LABELS[value] || value || "";
+};
+
+window.getAnimeSeasonLabel = function(value) {
+  return ANIME_SEASON_LABELS[value] || value || "";
+};
+
+window.getAnimeGenreLabel = function(value) {
+  return window.JIKAN_TRANSLATIONS[value] || value || "";
 };
 
 // Обратный маппинг статусов для параметров запроса к Jikan API
 window.JIKAN_STATUS_REVERSE = {
+  "Онгоинг": "airing",
+  "Вышел": "complete",
+  "Анонс": "upcoming",
   "Выходит": "airing",
   "Завершено": "complete",
   "Анонсировано": "upcoming"
@@ -96,6 +166,378 @@ window.JIKAN_RU_QUERIES = {
 let _lastApiCall = 0;
 let _apiRequestQueue = Promise.resolve();
 
+const SHIKIMORI_RUSSIAN_CACHE_KEY = "kitsunehub_shikimori_russian_v1";
+const SHIKIMORI_DETAILS_CACHE_KEY = "kitsunehub_shikimori_details_v1";
+const SHIKIMORI_ROLES_CACHE_KEY = "kitsunehub_shikimori_roles_v1";
+const _russianTitleCache = Object.create(null);
+const _russianTitleRequests = new Map();
+const _shikimoriDetailsCache = Object.create(null);
+const _shikimoriRolesCache = Object.create(null);
+const _shikimoriRequests = new Map();
+const SHIKIMORI_CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
+let _lastShikimoriRequest = 0;
+let _shikimoriRequestQueue = Promise.resolve();
+
+function throttleShikimoriRequest() {
+  const queuedRequest = _shikimoriRequestQueue.then(async () => {
+    const delay = Math.max(0, 650 - (Date.now() - _lastShikimoriRequest));
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    _lastShikimoriRequest = Date.now();
+  });
+  _shikimoriRequestQueue = queuedRequest.catch(() => {});
+  return queuedRequest;
+}
+
+try {
+  const cachedRussianTitles = window.localStorage.getItem(SHIKIMORI_RUSSIAN_CACHE_KEY);
+  const parsedRussianTitles = cachedRussianTitles ? JSON.parse(cachedRussianTitles) : null;
+  if (parsedRussianTitles && typeof parsedRussianTitles === "object" &&
+      !Array.isArray(parsedRussianTitles)) {
+    Object.keys(parsedRussianTitles).forEach(id => {
+      if (/^\d+$/.test(id) && typeof parsedRussianTitles[id] === "string" &&
+          parsedRussianTitles[id].trim()) {
+        _russianTitleCache[id] = parsedRussianTitles[id].trim();
+      }
+    });
+  }
+} catch (error) {
+  console.warn("[Shikimori] Russian title cache read failed:", error.message);
+}
+
+function loadShikimoriCache(cacheKey, target) {
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return;
+    Object.keys(parsed).forEach(id => {
+      const entry = parsed[id];
+      if (/^\d+$/.test(id) && entry && typeof entry === "object" &&
+          Number.isFinite(entry.timestamp) && Date.now() - entry.timestamp < SHIKIMORI_CACHE_TTL) {
+        target[id] = entry;
+      }
+    });
+  } catch (error) {
+    console.warn("[Shikimori] data cache read failed:", error.message);
+  }
+}
+
+loadShikimoriCache(SHIKIMORI_DETAILS_CACHE_KEY, _shikimoriDetailsCache);
+loadShikimoriCache(SHIKIMORI_ROLES_CACHE_KEY, _shikimoriRolesCache);
+
+function persistShikimoriCache(cacheKey, cache) {
+  const cachedIds = Object.keys(cache).sort((left, right) =>
+    cache[left].timestamp - cache[right].timestamp
+  );
+  while (cachedIds.length > 80) {
+    delete cache[cachedIds.shift()];
+  }
+  try {
+    window.localStorage.setItem(cacheKey, JSON.stringify(cache));
+  } catch (error) {
+    console.warn("[Shikimori] data cache write failed:", error.message);
+  }
+}
+
+function cleanAnimeDescription(value) {
+  return String(value || "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[(character|anime|url)=([^\]]*)\]([\s\S]*?)\[\/\1\]/gi, "$3")
+    .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, "$1")
+    .replace(/\[\/?[a-z][a-z0-9_-]*(?:=[^\]]*)?\]/gi, "")
+    .replace(/\[[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\s　-]+\]/gu, "")
+    .replace(/\(\s*(?:source|источник)\s*:[^)]*\)/gi, "")
+    .replace(/\bNote:\s*[\s\S]*$/i, "")
+    .replace(/\bПримечание:\s*[\s\S]*$/i, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, "\"")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function fetchShikimoriCached(kind, malId) {
+  const id = String(malId);
+  const cache = kind === "details" ? _shikimoriDetailsCache : _shikimoriRolesCache;
+  const storageKey = kind === "details" ? SHIKIMORI_DETAILS_CACHE_KEY : SHIKIMORI_ROLES_CACHE_KEY;
+  const cached = cache[id];
+  if (cached && Date.now() - cached.timestamp < SHIKIMORI_CACHE_TTL) return cached.data;
+  const requestKey = `${kind}:${id}`;
+  if (_shikimoriRequests.has(requestKey)) return _shikimoriRequests.get(requestKey);
+
+  const request = (async function() {
+    const suffix = kind === "details" ? "" : "/roles";
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 9000);
+    let response;
+    try {
+      response = await fetch(`https://shikimori.one/api/animes/${id}${suffix}`, {
+        headers: { Accept: "application/json" },
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    if (kind === "details" && (!data || typeof data !== "object" || Array.isArray(data))) {
+      throw new Error("Shikimori returned invalid anime details");
+    }
+    if (kind === "roles" && !Array.isArray(data)) {
+      throw new Error("Shikimori returned invalid character roles");
+    }
+    cache[id] = { timestamp: Date.now(), data: data };
+    persistShikimoriCache(storageKey, cache);
+    return data;
+  })().finally(() => _shikimoriRequests.delete(requestKey));
+  _shikimoriRequests.set(requestKey, request);
+  return request;
+}
+
+function normalizeShikimoriCharacterRoles(roles, currentCharacters) {
+  if (!Array.isArray(roles)) return null;
+  const existingCharacters = Array.isArray(currentCharacters) ? currentCharacters : [];
+  return roles.map(entry => {
+    const character = entry && entry.character;
+    if (!character) return null;
+    const russianName = String(character.russian || character.name || "").trim();
+    if (!russianName) return null;
+    const aliases = [character.name, character.russian].filter(Boolean).map(normalizeTitle);
+    const matched = existingCharacters.find(current => {
+      const currentAliases = [current && current.name, current && current.russian]
+        .filter(Boolean).map(normalizeTitle);
+      return currentAliases.some(alias => aliases.includes(alias));
+    });
+    const imagePath = character.image && (
+      character.image.original || character.image.preview || character.image.x96
+    );
+    let image = null;
+    if (typeof imagePath === "string" && imagePath) {
+      try {
+        image = new URL(imagePath, "https://shikimori.one").href;
+      } catch (error) {
+        image = null;
+      }
+    }
+    const characterRoles = Array.isArray(entry.roles) ? entry.roles : [];
+    return {
+      id: matched && matched.id || character.id || null,
+      name: russianName,
+      russian: character.russian || null,
+      titleEn: character.name || null,
+      aliases: aliases,
+      image: image || matched && matched.image || null,
+      role: characterRoles.some(role => String(role).toLowerCase() === "main")
+        ? "MAIN"
+        : "SUPPORTING"
+    };
+  }).filter(character => character && character.image);
+}
+
+function normalizeAnimeStatus(value) {
+  return window.getAnimeStatusLabel(value) || "Вышел";
+}
+
+function normalizeAnimeFormat(value) {
+  const key = String(value || "").toUpperCase();
+  if (ANIME_FORMAT_LABELS[key]) return ANIME_FORMAT_LABELS[key];
+  const shikimoriKinds = {
+    TV: "TV",
+    MOVIE: "MOVIE",
+    OVA: "OVA",
+    ONA: "ONA",
+    SPECIAL: "SPECIAL",
+    TV_SHORT: "TV_SHORT"
+  };
+  return ANIME_FORMAT_LABELS[shikimoriKinds[key]] || "Сериал";
+}
+
+function isCyrillicTitle(value) {
+  return typeof value === "string" && /\p{Script=Cyrillic}/u.test(value);
+}
+
+function saveRussianTitleCache() {
+  const ids = Object.keys(_russianTitleCache);
+  ids.slice(0, Math.max(0, ids.length - 1000)).forEach(id => {
+    delete _russianTitleCache[id];
+  });
+  try {
+    window.localStorage.setItem(SHIKIMORI_RUSSIAN_CACHE_KEY, JSON.stringify(_russianTitleCache));
+  } catch (error) {
+    console.warn("[Shikimori] Russian title cache write failed:", error.message);
+  }
+}
+
+function rememberRussianTitle(malId, title) {
+  const id = Number(malId);
+  if (!Number.isSafeInteger(id) || id <= 0 ||
+      typeof title !== "string" || !title.trim()) return;
+  _russianTitleCache[String(id)] = title.trim();
+  saveRussianTitleCache();
+}
+
+window.applyCachedRussianTitle = function(anime) {
+  if (!anime || typeof anime !== "object") return anime;
+  const malId = Number(anime.malId || anime.idMal);
+  if (!Number.isSafeInteger(malId) || malId <= 0) return anime;
+  const russianTitle = anime.russian || anime.titleRussian || _russianTitleCache[String(malId)];
+  if (typeof russianTitle === "string" && russianTitle.trim()) {
+    anime.russian = russianTitle.trim();
+    anime.titleRussian = russianTitle.trim();
+    anime.title = russianTitle.trim();
+  }
+  return anime;
+};
+
+async function fetchRussianTitleBatch(malIds) {
+  const url = new URL("https://shikimori.one/api/animes");
+  url.searchParams.set("ids", malIds.join(","));
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  let response;
+  try {
+    await throttleShikimoriRequest();
+    response = await fetch(url.href, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const results = await response.json();
+  if (!Array.isArray(results)) throw new Error("Shikimori returned an invalid response");
+  results.forEach(item => rememberRussianTitle(item && item.id, item && item.russian));
+}
+
+window.enrichRussianTitles = async function(items) {
+  const list = (Array.isArray(items) ? items : [items]).filter(item =>
+    item && typeof item === "object"
+  );
+  const idsToRequest = new Set();
+  list.forEach(anime => {
+    window.applyCachedRussianTitle(anime);
+    const malId = Number(anime.malId || anime.idMal);
+    if (!Number.isSafeInteger(malId) || malId <= 0) return;
+    const id = String(malId);
+    if (anime.russian || anime.titleRussian) {
+      rememberRussianTitle(malId, anime.russian || anime.titleRussian);
+      return;
+    }
+    if (isCyrillicTitle(anime.title)) {
+      rememberRussianTitle(malId, anime.title);
+      window.applyCachedRussianTitle(anime);
+      return;
+    }
+    if (!_russianTitleCache[id]) idsToRequest.add(id);
+  });
+
+  const newIds = Array.from(idsToRequest).filter(id => !_russianTitleRequests.has(id));
+  const pendingRequests = Array.from(idsToRequest)
+    .filter(id => _russianTitleRequests.has(id))
+    .map(id => _russianTitleRequests.get(id));
+  for (let index = 0; index < newIds.length; index += 50) {
+    const batch = newIds.slice(index, index + 50);
+    const request = fetchRussianTitleBatch(batch)
+      .catch(error => {
+        console.warn("[Shikimori] Russian title lookup failed:", error.message);
+      })
+      .finally(() => {
+        batch.forEach(id => _russianTitleRequests.delete(id));
+      });
+    batch.forEach(id => _russianTitleRequests.set(id, request));
+    pendingRequests.push(request);
+  }
+  await Promise.all(pendingRequests);
+  list.forEach(anime => window.applyCachedRussianTitle(anime));
+  return Array.isArray(items) ? list : (list[0] || null);
+};
+
+function getNormalizedShikimoriAnimeData(anime, details, roles) {
+  const localizedGenres = Array.isArray(details && details.genres)
+    ? details.genres.map(genre => {
+      const name = genre && (genre.russian || genre.name);
+      return window.getAnimeGenreLabel(name);
+    }).filter(Boolean)
+    : [];
+  return {
+    title: details && (details.russian || null),
+    synopsis: cleanAnimeDescription(details && details.description),
+    genres: localizedGenres,
+    format: details && normalizeAnimeFormat(details.kind),
+    status: details && normalizeAnimeStatus(details.status),
+    year: details && getYearFromDate(details.aired_on || details.released_on),
+    characters: roles === null ? null : normalizeShikimoriCharacterRoles(roles, anime.characters)
+  };
+}
+
+function applyShikimoriAnimeData(anime, details, roles) {
+  if (!anime || !details && !Array.isArray(roles)) return anime;
+  const localized = getNormalizedShikimoriAnimeData(anime, details, roles);
+  const malId = Number(anime.malId || anime.idMal);
+  if (localized.title) {
+    anime.russian = localized.title;
+    anime.titleRussian = localized.title;
+    anime.title = localized.title;
+    rememberRussianTitle(malId, localized.title);
+  }
+  if (localized.synopsis) {
+    anime.synopsisRussian = localized.synopsis;
+    anime.synopsis = localized.synopsis;
+  } else if (anime.synopsis) {
+    anime.synopsis = cleanAnimeDescription(anime.synopsis) || "Описание отсутствует.";
+  }
+  if (localized.genres.length) anime.genres = localized.genres;
+  if (localized.format) {
+    anime.type = localized.format;
+    anime.format = String(details.kind || anime.format || "TV").toUpperCase();
+  }
+  if (localized.status) anime.status = localized.status;
+  if (localized.year) anime.year = localized.year;
+  if (localized.characters && localized.characters.length) anime.characters = localized.characters;
+  return anime;
+}
+
+window.applyCachedShikimoriAnime = function(anime) {
+  if (!anime || typeof anime !== "object") return anime;
+  const malId = Number(anime.malId || anime.idMal);
+  if (!Number.isSafeInteger(malId) || malId <= 0) return anime;
+  const id = String(malId);
+  const details = _shikimoriDetailsCache[id] && _shikimoriDetailsCache[id].data;
+  const roles = _shikimoriRolesCache[id] && _shikimoriRolesCache[id].data;
+  if (details || Array.isArray(roles)) applyShikimoriAnimeData(anime, details, roles);
+  return anime;
+};
+
+window.enrichShikimoriAnime = async function(anime) {
+  if (!anime || typeof anime !== "object") return anime;
+  const malId = Number(anime.malId || anime.idMal);
+  if (!Number.isSafeInteger(malId) || malId <= 0) return anime;
+  const [details, roles] = await Promise.all([
+    fetchShikimoriCached("details", malId).catch(error => {
+      console.warn("[Shikimori] Anime details lookup failed:", error.message);
+      return null;
+    }),
+    fetchShikimoriCached("roles", malId).catch(error => {
+      console.warn("[Shikimori] Character roles lookup failed:", error.message);
+      return null;
+    })
+  ]);
+  return applyShikimoriAnimeData(anime, details, roles);
+};
+
+function parseRuntimeMinutes(value) {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+  if (typeof value !== "string") return null;
+  const hours = value.match(/(\d+)\s*(?:h|hr|hour)/i);
+  const minutes = value.match(/(\d+)\s*min/i);
+  const total = (hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0);
+  return total > 0 ? total : null;
+}
+
 const ANILIST_MEDIA_FIELDS = `
   id
   idMal
@@ -104,6 +546,8 @@ const ANILIST_MEDIA_FIELDS = `
   bannerImage
   averageScore
   episodes
+  duration
+  season
   seasonYear
   format
   status
@@ -204,16 +648,19 @@ const ANILIST_GENRES_BY_JIKAN_ID = {
 };
 
 const ANILIST_STATUSES_BY_RUSSIAN = {
+  "Онгоинг": "RELEASING",
+  "Вышел": "FINISHED",
+  "Анонс": "NOT_YET_RELEASED",
   "Выходит": "RELEASING",
   "Завершено": "FINISHED",
   "Анонсировано": "NOT_YET_RELEASED"
 };
 
 const ANILIST_STATUS_LABELS = {
-  RELEASING: "Выходит",
-  FINISHED: "Завершено",
-  NOT_YET_RELEASED: "Анонсировано",
-  CANCELLED: "Отменено",
+  RELEASING: "Онгоинг",
+  FINISHED: "Вышел",
+  NOT_YET_RELEASED: "Анонс",
+  CANCELLED: "Отменён",
   HIATUS: "На паузе"
 };
 
@@ -235,7 +682,7 @@ function getStableAnimeId(malId, fallbackAnime, apiId) {
 }
 
 async function fetchAniList(variables) {
-  const cacheKey = `anilist_v2_${JSON.stringify(variables)}`;
+  const cacheKey = `anilist_v3_${JSON.stringify(variables)}`;
   const request = buildAniListRequest(variables);
   try {
     const cached = window.sessionStorage.getItem(cacheKey);
@@ -253,6 +700,7 @@ async function fetchAniList(variables) {
   const timeoutId = setTimeout(() => controller.abort(), 8000);
   let response;
   try {
+    await throttleShikimoriRequest();
     response = await fetch("https://graphql.anilist.co", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -298,17 +746,13 @@ window.normalizeAniListAnime = function(item) {
   const isYouTubeTrailer = item.trailer && String(item.trailer.site).toLowerCase() === "youtube";
   const allowedRelationTypes = ["PREQUEL", "SEQUEL", "SIDE_STORY", "PARENT"];
   const allowedRelationFormats = ["TV", "TV_SHORT", "MOVIE", "OVA", "ONA"];
-  const description = String(item.description || "Описание отсутствует")
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const description = cleanAnimeDescription(item.description) || "Описание отсутствует.";
   const nextAiring = item.nextAiringEpisode || null;
   const latestEpisode = nextAiring && Number.isFinite(nextAiring.episode) && nextAiring.episode > 1
     ? nextAiring.episode - 1
     : null;
 
-  return {
+  const anime = {
     id: getStableAnimeId(malId, fallbackAnime, item.id),
     malId: malId,
     anilistId: item.id || null,
@@ -317,16 +761,21 @@ window.normalizeAniListAnime = function(item) {
       : (titles.english || titles.romaji || titles.native || "Без названия"),
     titleEn: titles.english || null,
     titleRomaji: titles.romaji || null,
+    russian: fallbackAnime && isCyrillicTitle(fallbackAnime.title) ? fallbackAnime.title : null,
+    titleRussian: fallbackAnime && isCyrillicTitle(fallbackAnime.title) ? fallbackAnime.title : null,
     year: item.seasonYear || null,
-    type: format === "MOVIE" ? "Фильм" : "Сериал",
+    season: item.season || null,
+    seasonLabel: window.getAnimeSeasonLabel(item.season),
+    type: normalizeAnimeFormat(format),
     format: format,
     episodes: item.episodes || null,
+    duration: parseRuntimeMinutes(item.duration) || (fallbackAnime && fallbackAnime.duration) || null,
     latestEpisode: latestEpisode,
     nextEpisode: nextAiring && Number.isFinite(nextAiring.episode) ? nextAiring.episode : null,
-    status: ANILIST_STATUS_LABELS[item.status] || "Завершено",
+    status: ANILIST_STATUS_LABELS[item.status] || "Вышел",
     score: item.averageScore ? item.averageScore / 10 : 0,
     genres: Array.isArray(item.genres)
-      ? item.genres.map(genre => window.JIKAN_TRANSLATIONS[genre] || genre)
+      ? item.genres.map(window.getAnimeGenreLabel)
       : [],
     moods: [],
     image: item.coverImage && (item.coverImage.extraLarge || item.coverImage.large) || null,
@@ -369,6 +818,7 @@ window.normalizeAniListAnime = function(item) {
       ? item.studios.nodes.map(studio => studio && studio.name).filter(Boolean)
       : null
   };
+  return window.applyCachedRussianTitle(anime);
 };
 
 const SEQUEL_TITLE_PATTERN =
@@ -430,7 +880,7 @@ window.getAnimeById = async function(idOrAnime) {
   const anilistId = isObject
     ? Number(idOrAnime.anilistId || idOrAnime.id)
     : Number(idOrAnime);
-  const malId = isObject ? Number(idOrAnime.idMal) : NaN;
+  const malId = isObject ? Number(idOrAnime.malId || idOrAnime.idMal) : NaN;
   const attempts = [];
   if (Number.isInteger(anilistId) && anilistId > 0) attempts.push([anilistId, "id"]);
   if (Number.isInteger(malId) && malId > 0) attempts.push([malId, "idMal"]);
@@ -438,7 +888,7 @@ window.getAnimeById = async function(idOrAnime) {
   for (const attempt of attempts) {
     try {
       const item = await fetchAniListMediaById(attempt[0], attempt[1]);
-      if (item) return window.normalizeAniListAnime(item);
+      if (item) return window.enrichRussianTitles(window.normalizeAniListAnime(item));
     } catch (error) {
       console.warn("[AniList] related title request failed:", error.message);
     }
@@ -562,6 +1012,7 @@ window.getFranchiseSeasons = function(anime) {
       });
     });
 
+    await window.enrichRussianTitles(seasons);
     seasons.forEach(season => {
       const seasonKey = getFranchiseAnimeKey(season);
       if (seasonKey) _franchiseSeasonCache.set(seasonKey, Promise.resolve(seasons));
@@ -621,7 +1072,17 @@ window.normalizeJikanAnime = function(item) {
   }
 
   // Статус на русском
-  const status = window.JIKAN_TRANSLATIONS[item.status] || item.status || "Завершено";
+  const status = window.getAnimeStatusLabel(item.status) || "Вышел";
+  const formatValues = {
+    TV: "TV",
+    Movie: "MOVIE",
+    OVA: "OVA",
+    ONA: "ONA",
+    Special: "SPECIAL",
+    "TV Special": "SPECIAL",
+    "TV Short": "TV_SHORT"
+  };
+  const format = formatValues[item.type] || "TV";
 
   // Moods — эвристика на основе жанров
   const moods = [];
@@ -637,16 +1098,20 @@ window.normalizeJikanAnime = function(item) {
     title: fallbackAnime
       ? fallbackAnime.title
       : (item.title || item.title_english || item.title_japanese || "Без названия"),
+    titleEn: item.title_english || item.title || null,
+    titleRomaji: item.title_japanese || null,
     year: year || null,
-    type: item.type || "TV",
+    type: normalizeAnimeFormat(format),
+    format: format,
     episodes: item.episodes || null,
+    duration: parseRuntimeMinutes(item.duration) || (fallbackAnime && fallbackAnime.duration) || null,
     status: status,
     score: item.score || 0,
     genres: genres,
     moods: moods,
     image: image,
     bannerImage: fallbackAnime ? fallbackAnime.bannerImage || null : null,
-    synopsis: item.synopsis || item.description || "Описание отсутствует",
+    synopsis: cleanAnimeDescription(item.synopsis || item.description) || "Описание отсутствует.",
     trailerUrl: item.trailer && item.trailer.url || null,
     trailerEmbedUrl: item.trailer && item.trailer.embed_url
       ? item.trailer.embed_url.replace("autoplay=1", "autoplay=0")
@@ -731,42 +1196,36 @@ window.normalizeShikimoriAnime = function(item) {
       return window.JIKAN_TRANSLATIONS[name] || name;
     }).filter(Boolean)
     : [];
-  const statuses = {
-    ongoing: "Выходит",
-    released: "Завершено",
-    anons: "Анонсировано"
-  };
-  const formats = {
-    tv: "Сериал",
-    movie: "Фильм",
-    ova: "OVA",
-    ona: "ONA",
-    special: "Спецвыпуск"
-  };
+  const format = String(item.kind || "TV").toUpperCase();
   const score = Number(item.score);
-  return {
+  const anime = {
     id: getStableAnimeId(malId, fallbackAnime, malId),
     malId: malId,
     title: item.russian || item.name || "Без названия",
     titleEn: item.name || null,
     titleRomaji: item.name || null,
+    russian: item.russian || null,
+    titleRussian: item.russian || null,
     year: getYearFromDate(item.aired_on || item.released_on),
-    type: formats[String(item.kind || "").toLowerCase()] || item.kind || "Сериал",
-    format: String(item.kind || "").toUpperCase() || "TV",
+    type: normalizeAnimeFormat(format),
+    format: format,
     episodes: Number(item.episodes) > 0 ? Number(item.episodes) : null,
+    duration: parseRuntimeMinutes(item.duration) || (fallbackAnime && fallbackAnime.duration) || null,
     latestEpisode: Number(item.episodes_aired) > 0 ? Number(item.episodes_aired) : null,
-    status: statuses[item.status] || "Завершено",
+    status: normalizeAnimeStatus(item.status),
     score: Number.isFinite(score) ? score : 0,
     genres: genres,
     moods: [],
     image: image || (fallbackAnime && fallbackAnime.image) || null,
     bannerImage: fallbackAnime && fallbackAnime.bannerImage || null,
-    synopsis: item.description || "Описание отсутствует.",
+    synopsis: cleanAnimeDescription(item.description) || "Описание отсутствует.",
     trailerUrl: null,
     trailerEmbedUrl: null,
     malUrl: `https://myanimelist.net/anime/${malId}`,
     relations: []
   };
+  if (item.russian) rememberRussianTitle(malId, item.russian);
+  return window.applyCachedRussianTitle(anime);
 };
 
 async function fetchShikimoriSearch(query, page) {
@@ -778,6 +1237,7 @@ async function fetchShikimoriSearch(query, page) {
   const timeoutId = setTimeout(() => controller.abort(), 8000);
   let response;
   try {
+    await throttleShikimoriRequest();
     response = await fetch(url.href, {
       headers: { Accept: "application/json" },
       signal: controller.signal
@@ -808,7 +1268,7 @@ window.getSeasonNow = async function() {
       sort: ["POPULARITY_DESC"]
     });
     const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
-    if (items.length) return items;
+    if (items.length) return window.enrichRussianTitles(items);
     throw new Error("AniList returned no seasonal anime");
   } catch (aniListError) {
     console.warn("[AniList] season request failed; trying Jikan:", aniListError.message);
@@ -817,10 +1277,10 @@ window.getSeasonNow = async function() {
       if (!data.data || !data.data.length) throw new Error("Jikan returned no seasonal anime");
       const items = filterBaseAnime(data.data.map(window.normalizeJikanAnime));
       if (!items.length) throw new Error("Jikan returned no base seasonal anime");
-      return items;
+      return window.enrichRussianTitles(items);
     } catch (jikanError) {
       console.warn("[Jikan] season request failed; using local data:", jikanError.message);
-      return filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12);
+      return window.enrichRussianTitles(filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12));
     }
   }
 };
@@ -839,7 +1299,7 @@ window.getTopAnime = async function() {
       sort: ["POPULARITY_DESC"]
     });
     const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
-    if (items.length) return items;
+    if (items.length) return window.enrichRussianTitles(items);
     throw new Error("AniList returned no popular anime");
   } catch (aniListError) {
     console.warn("[AniList] popular request failed; trying Jikan:", aniListError.message);
@@ -848,10 +1308,10 @@ window.getTopAnime = async function() {
       if (!data.data || !data.data.length) throw new Error("Jikan returned no popular anime");
       const items = filterBaseAnime(data.data.map(window.normalizeJikanAnime));
       if (!items.length) throw new Error("Jikan returned no base popular anime");
-      return items;
+      return window.enrichRussianTitles(items);
     } catch (jikanError) {
       console.warn("[Jikan] popular request failed; using local data:", jikanError.message);
-      return filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12);
+      return window.enrichRussianTitles(filterBaseAnime(window.FALLBACK_ANIME).slice(0, 12));
     }
   }
 };
@@ -869,13 +1329,13 @@ window.getClassicsAnime = async function() {
       sort: ["SCORE_DESC"]
     });
     const items = filterBaseAnime(page.media.map(window.normalizeAniListAnime));
-    if (items.length) return items;
+    if (items.length) return window.enrichRussianTitles(items);
     throw new Error("AniList returned no top-rated anime");
   } catch (aniListError) {
     console.warn("[AniList] classics request failed; using local data:", aniListError.message);
-    return filterBaseAnime(window.FALLBACK_ANIME).slice()
+    return window.enrichRussianTitles(filterBaseAnime(window.FALLBACK_ANIME).slice()
       .sort((left, right) => (right.score || 0) - (left.score || 0))
-      .slice(0, 20);
+      .slice(0, 20));
   }
 };
 
@@ -891,9 +1351,10 @@ window.searchFallbackAnime = function(query = "", genreId = null, status = null)
       title.includes(lowerQuery) || (englishQuery && title.includes(normalizeRussianQuery(englishQuery)))
     );
     const matchesGenre = !genreName || anime.genres.includes(genreName);
-    const matchesStatus = !status || anime.status === status;
+    const matchesStatus = !status ||
+      window.getAnimeStatusLabel(anime.status) === window.getAnimeStatusLabel(status);
     return matchesQuery && matchesGenre && matchesStatus;
-  });
+  }).map(window.applyCachedRussianTitle);
 };
 
 function normalizeAnilibriaEpisodes(list) {
@@ -1001,16 +1462,16 @@ function normalizeAnilibriaRelease(item) {
     titleEn: titleEn,
     titleRomaji: titleEn,
     year: Number(item.year) || null,
-    type: kind === "MOVIE" ? "Фильм" : kind,
+    type: normalizeAnimeFormat(kind),
     format: kind,
     episodes: Number(item.episodes_count || item.episodes) || null,
-    status: item.is_ongoing ? "Выходит" : "Завершено",
+    status: item.is_ongoing ? "Онгоинг" : "Вышел",
     score: Number(item.rating && (item.rating.average || item.rating.score) || item.score) || 0,
     genres: [],
     moods: [],
     image: image,
     bannerImage: null,
-    synopsis: item.description || "Описание отсутствует.",
+    synopsis: cleanAnimeDescription(item.description) || "Описание отсутствует.",
     trailerUrl: null,
     trailerEmbedUrl: null,
     malUrl: malId ? `https://myanimelist.net/anime/${malId}` : null,
@@ -1126,7 +1587,10 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
     try {
       const items = filterBaseAnime(await fetchShikimoriSearch(normalizedQuery, requestedPage));
       if (items.length) {
-        return { items: items, hasNextPage: items.length === 16 };
+        return {
+          items: await window.enrichRussianTitles(items),
+          hasNextPage: items.length === 16
+        };
       }
     } catch (shikimoriError) {
       console.warn("[Shikimori] Russian search failed; trying AniList:", shikimoriError.message);
@@ -1145,8 +1609,9 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
       sort: [searchQuery ? "SEARCH_MATCH" : "POPULARITY_DESC"]
     });
     const items = filterBaseAnime(pageData.media.map(window.normalizeAniListAnime));
+    const enrichedItems = await window.enrichRussianTitles(items);
     return {
-      items: items.length || requestedPage > 1 ? items : fallbackMatches(),
+      items: items.length || requestedPage > 1 ? enrichedItems : fallbackMatches(),
       hasNextPage: items.length
         ? Boolean(pageData.pageInfo && pageData.pageInfo.hasNextPage)
         : false
@@ -1166,8 +1631,9 @@ window.searchAnime = async function(query = "", genreId = null, status = null, p
       const items = filterBaseAnime(Array.isArray(data.data)
         ? data.data.map(window.normalizeJikanAnime)
         : []);
+      const enrichedItems = await window.enrichRussianTitles(items);
       return {
-        items: items.length || requestedPage > 1 ? items : fallbackMatches(),
+        items: items.length || requestedPage > 1 ? enrichedItems : fallbackMatches(),
         hasNextPage: items.length ? Boolean(data.pagination && data.pagination.has_next_page) : false
       };
     } catch (jikanError) {
